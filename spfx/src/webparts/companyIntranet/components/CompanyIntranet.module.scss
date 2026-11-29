@@ -22,7 +22,19 @@
   --font-head: "Poppins", "Segoe UI", -apple-system, BlinkMacSystemFont, sans-serif;
   --font-body: "Open Sans", "Segoe UI", -apple-system, BlinkMacSystemFont, sans-serif;
 
+  /* Full-width page: the hero and footer bleed edge to edge, every other
+     section sits inside a side gutter (plain values on purpose, so the Sass
+     compiler cannot mangle them). */
+  --gutter: 4vw;
+
   position: relative;
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  min-height: 100vh;
+  box-sizing: border-box;
+  overflow-x: clip;
+  background: var(--c-canvas);
   color: var(--c-ink);
   font-family: var(--font-body);
   line-height: 1.5;
@@ -276,10 +288,10 @@
 .hero {
   position: relative;
   overflow: hidden;
-  margin-top: 16px;
-  padding: 18px 24px 28px;
-  min-height: 600px;
-  border-radius: 24px;
+  margin-top: 0;
+  padding: 18px var(--gutter) 28px;
+  min-height: clamp(600px, 88vh, 920px);
+  border-radius: 0;
   color: #ffffff;
   background: linear-gradient(
     115deg,
@@ -291,7 +303,7 @@
   );
   background-size: 220% 220%;
   animation: smGradient 18s ease infinite;
-  box-shadow: 0 24px 60px rgba(69, 10, 10, 0.32);
+  box-shadow: none;
 }
 
 .heroClouds {
@@ -1459,9 +1471,12 @@
    ================================================================ */
 
 .footer {
+  position: relative;
+  overflow: hidden;
   margin-top: 46px;
-  padding-top: 24px;
+  padding: 24px var(--gutter) 28px;
   border-top: 1px solid var(--c-border);
+  background: var(--c-surface);
 }
 
 .footerTop {
@@ -1643,7 +1658,8 @@
   }
 
   .hero {
-    padding: 34px 26px 38px;
+    padding-top: 34px;
+    padding-bottom: 38px;
   }
 
   .heroTitle {
@@ -1791,23 +1807,27 @@
   background: transparent;
   box-shadow: none;
 
+  /* No white box behind the brand: the logo sits straight on the hero. */
   .navBrand {
-    padding: 6px 14px;
-    border-radius: 14px;
-    background: rgba(255, 255, 255, 0.94);
-    box-shadow: 0 6px 18px rgba(0, 0, 0, 0.18);
+    padding: 4px 0;
+    border-radius: 0;
+    background: transparent;
+    box-shadow: none;
   }
 
   .navLogoImg {
     width: auto;
-    height: 40px;
-    max-width: 200px;
+    height: 52px;
+    max-width: 240px;
     flex: 0 0 auto;
     padding: 0;
     border: 0;
     border-radius: 0;
     background: transparent;
     object-fit: contain;
+    /* Turns a transparent logo into a white one so it reads on the dark hero.
+       If your logo file has its own solid background, delete this one line. */
+    filter: brightness(0) invert(1) drop-shadow(0 2px 8px rgba(0, 0, 0, 0.35));
   }
 
   .navLink {
@@ -2882,27 +2902,58 @@
   }
 }
 
-/* ---- Leadership: expanding photo panels ---- */
-.lxRow {
-  display: flex;
-  gap: 14px;
-  height: 540px;
+/* ---- Leadership: endless coverflow carousel ---- */
+.lxCarousel {
+  --lx-card-w: 270px;
+  --lx-step: 250px;
 }
 
-.lxCard {
+.lxStage {
   position: relative;
-  flex: 1 1 0;
-  min-width: 0;
+  height: 470px;
   overflow: hidden;
-  border-radius: 34px;
-  background: var(--c-red-deep);
-  box-shadow: 0 14px 34px rgba(69, 10, 10, 0.16);
-  transition: flex-grow 0.75s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.5s ease;
+}
+
+/* --abs (0,1,2,3) and --sign (-1,0,1) come from the component. */
+.lxCard {
+  position: absolute;
+  top: 8px;
+  left: 50%;
+  width: var(--lx-card-w);
+  z-index: calc(10 - var(--abs));
+  opacity: calc(1 - var(--abs) * 0.18);
+  transform:
+    translateX(calc(-50% + var(--sign) * var(--abs) * var(--lx-step)))
+    scale(calc(1 - var(--abs) * 0.13));
+  transform-origin: center top;
+  transition:
+    transform 0.8s cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 0.8s ease;
 }
 
 .lxCardOn {
-  flex-grow: 4.6;
-  box-shadow: 0 34px 70px rgba(185, 28, 28, 0.38);
+  opacity: 1;
+}
+
+/* Parked off-screen: no transition, so the loop wraps without being seen */
+.lxCardHidden {
+  opacity: 0;
+  pointer-events: none;
+  transition: none;
+}
+
+.lxPhotoBox {
+  position: relative;
+  aspect-ratio: 3 / 4;
+  overflow: hidden;
+  border-radius: 28px;
+  background: var(--c-red-deep);
+  box-shadow: 0 14px 34px rgba(69, 10, 10, 0.18);
+  transition: box-shadow 0.6s ease;
+}
+
+.lxCardOn .lxPhotoBox {
+  box-shadow: 0 30px 60px rgba(185, 28, 28, 0.34);
 }
 
 .lxPhoto {
@@ -2912,14 +2963,13 @@
   height: 100%;
   object-fit: cover;
   object-position: center top;
-  filter: grayscale(1) brightness(0.7);
-  transform: scale(1.08);
-  transition: filter 0.7s ease, transform 1.1s cubic-bezier(0.22, 1, 0.36, 1);
+  filter: grayscale(1) brightness(0.8);
+  user-select: none;
+  transition: filter 0.7s ease;
 }
 
 .lxCardOn .lxPhoto {
   filter: none;
-  transform: scale(1);
 }
 
 .lxInitials {
@@ -2928,68 +2978,13 @@
   display: grid;
   place-items: center;
   font-family: var(--font-head);
-  font-size: 88px;
+  font-size: 80px;
   font-weight: 700;
   color: rgba(255, 255, 255, 0.85);
   background: linear-gradient(160deg, #7f1d1d, #dc2626);
 }
 
-/* Darkens the lower part so the text always reads, and tints closed cards red */
-.lxShade {
-  position: absolute;
-  inset: 0;
-  background:
-    linear-gradient(180deg, rgba(69, 10, 10, 0.15) 0%, rgba(69, 10, 10, 0) 35%, rgba(69, 10, 10, 0.9) 100%);
-  transition: background 0.6s ease;
-}
-
-.lxCard:not(.lxCardOn) .lxShade {
-  background:
-    linear-gradient(180deg, rgba(127, 29, 29, 0.45) 0%, rgba(69, 10, 10, 0.55) 55%, rgba(69, 10, 10, 0.92) 100%);
-}
-
-.lxNum {
-  position: absolute;
-  top: 22px;
-  left: 26px;
-  font-family: var(--font-head);
-  font-size: 15px;
-  font-weight: 600;
-  letter-spacing: 0.08em;
-  color: rgba(255, 255, 255, 0.85);
-}
-
-.lxCardOn .lxNum {
-  padding: 5px 12px;
-  border-radius: 999px;
-  background: rgba(255, 255, 255, 0.18);
-  border: 1px solid rgba(255, 255, 255, 0.35);
-  backdrop-filter: blur(6px);
-}
-
-/* Closed cards: the name runs up the side */
-.lxSide {
-  position: absolute;
-  right: 0;
-  bottom: 26px;
-  left: 0;
-  display: flex;
-  justify-content: center;
-  pointer-events: none;
-
-  span {
-    font-family: var(--font-head);
-    font-size: 18px;
-    font-weight: 600;
-    letter-spacing: 0.01em;
-    color: #fff;
-    white-space: nowrap;
-    writing-mode: vertical-rl;
-    transform: rotate(180deg);
-  }
-}
-
-/* Whole closed card is the click target */
+/* Whole side card is the click target */
 .lxPick {
   position: absolute;
   inset: 0;
@@ -3000,73 +2995,35 @@
   transition: background 0.3s ease;
 
   &:hover {
-    background: rgba(255, 255, 255, 0.07);
+    background: rgba(255, 255, 255, 0.08);
   }
 
   &:focus-visible {
     outline: 3px solid #fff;
     outline-offset: -6px;
-    border-radius: 34px;
+    border-radius: 28px;
   }
 }
 
-/* Open card: text rises in once the card has opened up */
-.lxBody {
+.lxSocial {
   position: absolute;
-  right: 34px;
-  bottom: 40px;
-  left: 34px;
-  min-width: 300px;
-}
-
-.lxRole {
-  display: inline-flex;
-  align-items: center;
-  gap: 10px;
-  padding: 7px 15px;
-  border-radius: 999px;
-  font-family: var(--font-head);
-  font-size: 14px;
-  font-weight: 600;
-  color: var(--c-red-deep);
-  background: var(--c-green-light);
-
-  &::before {
-    content: "";
-    width: 8px;
-    height: 8px;
-    border-radius: 50%;
-    background: var(--c-green-dark);
-  }
-}
-
-.lxName {
-  margin: 14px 0 0;
-  font-family: var(--font-head);
-  font-size: clamp(32px, 4vw, 56px);
-  font-weight: 700;
-  line-height: 1.04;
-  letter-spacing: -0.03em;
-  color: #fff;
-  text-shadow: 0 4px 24px rgba(0, 0, 0, 0.35);
+  right: 14px;
+  bottom: 14px;
 }
 
 .lxLink {
-  display: inline-flex;
-  align-items: center;
-  gap: 9px;
-  margin-top: 20px;
-  padding: 10px 20px;
-  border-radius: 999px;
-  font-family: var(--font-head);
-  font-size: 14px;
-  font-weight: 600;
+  display: inline-grid;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  border-radius: 50%;
+  font-size: 18px;
   color: #fff;
   text-decoration: none;
-  background: rgba(255, 255, 255, 0.16);
-  border: 1px solid rgba(255, 255, 255, 0.4);
+  background: rgba(255, 255, 255, 0.18);
+  border: 1px solid rgba(255, 255, 255, 0.45);
   backdrop-filter: blur(8px);
-  transition: background 0.18s ease, transform 0.18s ease;
+  transition: background 0.18s ease, transform 0.18s ease, color 0.18s ease;
 
   &:hover {
     color: var(--c-red-deep);
@@ -3081,16 +3038,69 @@
   }
 }
 
-/* Countdown line along the bottom of the open card */
-.lxBar {
-  position: absolute;
-  right: 34px;
-  bottom: 18px;
-  left: 34px;
+/* Name and role sit under the photo; only the centred card shows them */
+.lxCaption {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  margin-top: 16px;
+  text-align: center;
+  opacity: 0;
+  transform: translateY(8px);
+  transition: opacity 0.5s ease 0.15s, transform 0.5s ease 0.15s;
+}
+
+.lxCardOn .lxCaption {
+  opacity: 1;
+  transform: none;
+}
+
+.lxName {
+  font-family: var(--font-head);
+  font-size: 20px;
+  font-weight: 700;
+  line-height: 1.2;
+  letter-spacing: -0.01em;
+  color: var(--c-ink);
+}
+
+.lxRole {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 13px;
+  border-radius: 999px;
+  font-family: var(--font-head);
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--c-green-dark);
+  background: var(--c-green-soft);
+
+  &::before {
+    content: "";
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--c-green);
+  }
+}
+
+/* Progress line + arrows */
+.lxControls {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  max-width: 560px;
+  margin: 12px auto 0;
+}
+
+.lxProgress {
+  flex: 1 1 auto;
   height: 3px;
   overflow: hidden;
   border-radius: 3px;
-  background: rgba(255, 255, 255, 0.25);
+  background: var(--c-border);
 }
 
 .lxFill {
@@ -3098,7 +3108,7 @@
   width: 100%;
   height: 100%;
   border-radius: 3px;
-  background: linear-gradient(90deg, #fff, var(--c-green-light));
+  background: linear-gradient(90deg, var(--c-red), var(--c-green));
   transform-origin: left center;
 }
 
@@ -3116,27 +3126,11 @@
   }
 }
 
-@keyframes lxRise {
-  from {
-    opacity: 0;
-    transform: translateY(22px);
-  }
-
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-
 @media (prefers-reduced-motion: no-preference) {
   .lxFillRun {
     animation-name: lxProgress;
     animation-timing-function: linear;
     animation-fill-mode: forwards;
-  }
-
-  .lxBody {
-    animation: lxRise 0.7s cubic-bezier(0.22, 1, 0.36, 1) 0.25s both;
   }
 }
 
@@ -3145,58 +3139,88 @@
   animation-play-state: paused;
 }
 
+.lxArrows {
+  display: flex;
+  gap: 10px;
+  flex: 0 0 auto;
+}
+
+.lxArrow {
+  display: grid;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  cursor: pointer;
+  border-radius: 50%;
+  font-size: 15px;
+  color: var(--c-red-strong);
+  background: var(--c-surface);
+  border: 1px solid var(--c-border);
+  box-shadow: 0 6px 16px rgba(69, 10, 10, 0.08);
+  transition: background 0.18s ease, color 0.18s ease, transform 0.18s ease;
+
+  &:hover {
+    color: #fff;
+    background: var(--c-red);
+    transform: translateY(-2px);
+  }
+
+  &:focus-visible {
+    outline: 3px solid var(--c-green);
+    outline-offset: 2px;
+  }
+}
+
+/* Screen-reader-only live text */
+.lxSrOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .lxCard,
   .lxPhoto,
-  .lxShade {
+  .lxCaption {
     transition: none;
   }
 }
 
-/* Phones: panels stack and open downwards */
 @media (max-width: 760px) {
-  .lxRow {
-    flex-direction: column;
-    gap: 10px;
-    height: 600px;
+  .lxCarousel {
+    --lx-card-w: 210px;
+    --lx-step: 160px;
   }
 
-  .lxCard {
-    border-radius: 26px;
+  .lxStage {
+    height: 400px;
   }
+}
 
-  .lxCardOn {
-    flex-grow: 6;
-  }
+/* ================================================================
+   Full-width page layout
+   Direct children of the web part root (except the hero and the footer,
+   which bleed to the screen edges) sit in a centred column.
+   ================================================================ */
 
-  .lxSide {
-    top: 0;
-    bottom: 0;
-    align-items: center;
-    justify-content: flex-start;
-    padding-left: 70px;
+.companyIntranet > *:not(.hero):not(.footer) {
+  margin-left: var(--gutter);
+  margin-right: var(--gutter);
+  box-sizing: border-box;
+}
 
-    span {
-      font-size: 16px;
-      writing-mode: horizontal-tb;
-      transform: none;
-    }
-  }
+.companyIntranet > .previewBadge {
+  margin-top: 12px;
+}
 
-  .lxBody {
-    right: 22px;
-    bottom: 34px;
-    left: 22px;
-    min-width: 0;
-  }
-
-  .lxBar {
-    right: 22px;
-    left: 22px;
-  }
-
-  .lxNum {
-    top: 18px;
-    left: 20px;
+@media (min-width: 1700px) {
+  .companyIntranet {
+    --gutter: calc((100% - 1440px) / 2);
   }
 }

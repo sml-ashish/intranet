@@ -26,8 +26,14 @@ function getInitialsOf(name: string): string {
   return name.split(/\s+/).filter(Boolean).slice(0, 2).map((w: string): string => w.charAt(0).toUpperCase()).join('');
 }
 
-/** How long each leader stays open before the next one takes over. */
-const LEADER_AUTOPLAY_MS = 8000;
+/** How long each leader stays centred before the carousel advances. */
+const LEADER_AUTOPLAY_MS = 3000;
+
+/** Cards further than this from the centre are parked off-screen (no transition) so the loop wraps unseen. */
+const MAX_VISIBLE_OFFSET = 3;
+
+/** The loop needs enough cards to wrap off-screen, so short lists are repeated up to this many. */
+const MIN_LOOP_CARDS = 10;
 
 interface ILeadershipSectionProps {
   context: ICompanyIntranetProps['context'];
@@ -36,8 +42,16 @@ interface ILeadershipSectionProps {
   isPreview: boolean;
 }
 
-function twoDigits(n: number): string {
-  return n < 10 ? `0${n}` : `${n}`;
+/** Shortest signed distance from the active card, so the carousel wraps seamlessly. */
+function offsetOf(index: number, active: number, count: number): number {
+  let d: number = index - active;
+  const half: number = count / 2;
+  if (d > half) {
+    d -= count;
+  } else if (d < -half) {
+    d += count;
+  }
+  return d;
 }
 
 export function LeadershipSection({ context, listTitle, isPreview }: ILeadershipSectionProps): React.ReactElement {
@@ -49,8 +63,16 @@ export function LeadershipSection({ context, listTitle, isPreview }: ILeadership
   const [reducedMotion, setReducedMotion] = React.useState<boolean>(false);
   const [brokenPhotos, setBrokenPhotos] = React.useState<Record<string, boolean>>({});
 
-  const list: ILeader[] = leaders || [];
+  const base: ILeader[] = leaders || [];
+  const baseCount: number = base.length;
+  // Repeat short lists so the endless loop always has cards waiting off-screen on both sides.
+  const reps: number = baseCount > 0 ? Math.ceil(MIN_LOOP_CARDS / baseCount) : 1;
+  const list: ILeader[] = [];
+  for (let r = 0; r < reps; r++) {
+    base.forEach((l: ILeader): void => { list.push(l); });
+  }
   const count: number = list.length;
+  const activeBase: number = baseCount > 0 ? active % baseCount : 0;
 
   // ---- Load the leaders from the SharePoint list (HR edits the list, no code change) ----
   React.useEffect((): (() => void) => {
@@ -129,8 +151,9 @@ export function LeadershipSection({ context, listTitle, isPreview }: ILeadership
     }
   };
 
-  // Autoplay is driven by the progress line on the open card: when it finishes, the next card opens.
-  // Hovering or focusing the section freezes that line, so nothing moves while someone is reading.
+  // Autoplay is driven by the progress line under the carousel: when it finishes,
+  // the next card slides to the centre. Hovering or focusing freezes it so
+  // nothing moves while someone is reading.
   const autoplay: boolean = count > 1 && !reducedMotion;
   const paused: boolean = hovered || focused;
 
@@ -153,70 +176,108 @@ export function LeadershipSection({ context, listTitle, isPreview }: ILeadership
         <span className={styles.sectionHint}>The people guiding SML Cosmos</span>
       </div>
 
-      <div
-        className={`${styles.lxRow} ${paused ? styles.lxPaused : ''}`}
-        role="group"
-        aria-label="Leadership team"
-        style={{ minHeight: leaders === undefined ? '540px' : undefined }}
-      >
-        {list.map((l: ILeader, i: number): React.ReactElement => {
-          const on: boolean = i === active;
-          const photoKey: string = `${l.name}-${i}`;
-          return (
-            <div key={photoKey} className={`${styles.lxCard} ${on ? styles.lxCardOn : ''}`}>
-              {l.photoUrl && !brokenPhotos[photoKey] ? (
-                <img
-                  className={styles.lxPhoto}
-                  src={l.photoUrl}
-                  alt={on ? l.name : ''}
-                  onError={(): void => setBrokenPhotos((prev: Record<string, boolean>) => ({ ...prev, [photoKey]: true }))}
-                />
-              ) : (
-                <span className={styles.lxInitials} aria-hidden="true">{getInitialsOf(l.name)}</span>
-              )}
-              <span className={styles.lxShade} aria-hidden="true" />
-              <span className={styles.lxNum} aria-hidden="true">{twoDigits(i + 1)}</span>
+      <div className={`${styles.lxCarousel} ${paused ? styles.lxPaused : ''}`}>
+        <div
+          className={styles.lxStage}
+          role="group"
+          aria-roledescription="carousel"
+          aria-label="Leadership team"
+          style={{ minHeight: leaders === undefined ? '420px' : undefined }}
+        >
+          {list.map((l: ILeader, i: number): React.ReactElement => {
+            const on: boolean = i === active;
+            const d: number = offsetOf(i, active, count);
+            const abs: number = Math.abs(d);
+            const hidden: boolean = abs > MAX_VISIBLE_OFFSET;
+            const baseIndex: number = i % baseCount;
+            const photoKey: string = `${l.name}-${baseIndex}`;
+            // Only one copy of each person is exposed to screen readers / keyboard.
+            const duplicate: boolean = i >= baseCount;
+            return (
+              <article
+                key={`card-${i}`}
+                className={`${styles.lxCard} ${on ? styles.lxCardOn : ''} ${hidden ? styles.lxCardHidden : ''}`}
+                style={{ '--abs': abs, '--sign': d === 0 ? 0 : (d > 0 ? 1 : -1) } as React.CSSProperties}
+                aria-hidden={hidden || (duplicate && !on)}
+              >
+                <div className={styles.lxPhotoBox}>
+                  {l.photoUrl && !brokenPhotos[photoKey] ? (
+                    <img
+                      className={styles.lxPhoto}
+                      src={l.photoUrl}
+                      alt={on ? l.name : ''}
+                      draggable={false}
+                      onError={(): void => setBrokenPhotos((prev: Record<string, boolean>) => ({ ...prev, [photoKey]: true }))}
+                    />
+                  ) : (
+                    <span className={styles.lxInitials} aria-hidden="true">{getInitialsOf(l.name)}</span>
+                  )}
 
-              {on ? (
-                <div className={styles.lxBody} key={`body-${i}`}>
-                  <span className={styles.lxRole}>{l.role || 'SML Cosmos'}</span>
-                  <h3 className={styles.lxName}>{l.name}</h3>
-                  {l.linkedinUrl && (
-                    <a className={styles.lxLink} href={l.linkedinUrl} target="_blank" rel="noopener noreferrer" aria-label={`${l.name} on LinkedIn`}>
-                      <Icon iconName="LinkedInLogo" />
-                      <span>LinkedIn</span>
-                    </a>
+                  {on && l.linkedinUrl && (
+                    <div className={styles.lxSocial}>
+                      <a className={styles.lxLink} href={l.linkedinUrl} target="_blank" rel="noopener noreferrer" aria-label={`${l.name} on LinkedIn`}>
+                        <Icon iconName="LinkedInLogo" />
+                      </a>
+                    </div>
+                  )}
+
+                  {!on && (
+                    <button
+                      type="button"
+                      className={styles.lxPick}
+                      aria-label={`Show ${l.name}, ${l.role}`}
+                      tabIndex={hidden || duplicate ? -1 : undefined}
+                      onClick={(): void => goTo(i)}
+                    />
                   )}
                 </div>
-              ) : (
-                <>
-                  <span className={styles.lxSide} aria-hidden="true"><span>{l.name}</span></span>
-                  <button
-                    type="button"
-                    className={styles.lxPick}
-                    aria-label={`Show ${l.name}, ${l.role}`}
-                    onClick={(): void => goTo(i)}
-                  />
-                </>
-              )}
 
-              {on && count > 1 && (
-                <span className={styles.lxBar} aria-hidden="true">
-                  <span
-                    key={active}
-                    className={`${styles.lxFill} ${autoplay ? styles.lxFillRun : styles.lxFillStill}`}
-                    style={{ animationDuration: `${LEADER_AUTOPLAY_MS}ms` }}
-                    onAnimationEnd={(e: React.AnimationEvent): void => {
-                      if (e.target === e.currentTarget) {
-                        goTo(active + 1);
-                      }
-                    }}
-                  />
-                </span>
-              )}
+                <div className={styles.lxCaption}>
+                  <span className={styles.lxName}>{l.name}</span>
+                  <span className={styles.lxRole}>{l.role || 'SML Cosmos'}</span>
+                </div>
+              </article>
+            );
+          })}
+        </div>
+
+        {baseCount > 1 && (
+          <div className={styles.lxControls}>
+            <div className={styles.lxProgress} aria-hidden="true">
+              <span
+                key={active}
+                className={`${styles.lxFill} ${autoplay ? styles.lxFillRun : styles.lxFillStill}`}
+                style={{ animationDuration: `${LEADER_AUTOPLAY_MS}ms` }}
+                onAnimationEnd={(e: React.AnimationEvent): void => {
+                  if (e.target === e.currentTarget) {
+                    // Endless loop: the row keeps drifting to the right.
+                    goTo(active - 1);
+                  }
+                }}
+              />
             </div>
-          );
-        })}
+
+            <div className={styles.lxArrows}>
+              <button
+                type="button"
+                className={styles.lxArrow}
+                aria-label="Slide left"
+                onClick={(): void => goTo(active + 1)}
+              >
+                <Icon iconName="ChevronLeft" />
+              </button>
+              <button
+                type="button"
+                className={styles.lxArrow}
+                aria-label="Slide right"
+                onClick={(): void => goTo(active - 1)}
+              >
+                <Icon iconName="ChevronRight" />
+              </button>
+            </div>
+            <span className={styles.lxSrOnly} aria-live="polite">{base[activeBase] ? `${base[activeBase].name}, ${base[activeBase].role}` : ''}</span>
+          </div>
+        )}
       </div>
     </section>
   );

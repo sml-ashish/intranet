@@ -3,7 +3,7 @@
   "solution": {
     "name": "sml-cosmos-intranet-client-side-solution",
     "id": "2bde8aa0-20f2-4347-9cae-f0c648e435e4",
-    "version": "1.0.1.0",
+    "version": "1.0.5.0",
     "includeClientSideAssets": true,
     "skipFeatureDeployment": true,
     "isDomainIsolated": false,
@@ -30,7 +30,7 @@
         "title": "SML Cosmos Intranet Feature",
         "description": "Activates the SML Cosmos intranet web parts.",
         "id": "1c616d39-1a7a-4cf8-a2f2-217598906248",
-        "version": "1.0.1.0"
+        "version": "1.0.5.0"
       }
     ],
     "webApiPermissionRequests": [

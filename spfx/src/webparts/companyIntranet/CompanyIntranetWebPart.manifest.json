@@ -10,6 +10,7 @@
   "requiresCustomScript": false,
   "supportedHosts": ["SharePointWebPart", "TeamsPersonalApp", "TeamsTab", "SharePointFullPage"],
   "supportsThemeVariants": true,
+  "supportsFullBleed": true,
 
   "preconfiguredEntries": [{
     "groupId": "5c03119e-3074-46fd-976b-c60198311f70", 
@@ -17,6 +18,7 @@
     "title": { "default": "SML Cosmos" },
     "description": { "default": "SML Cosmos intranet landing: quick links, upcoming events, featured video and company news." },
     "officeFabricIconFontName": "Home",
+    "supportsFullBleed": true,
     "properties": {
       "title": "SML Cosmos",
       "subtitle": "Your Digital Universe.",

@@ -189,7 +189,7 @@ interface IAppCarouselItem {
   /** Optional image URL (e.g. /SiteAssets/logos/nxss.png). Falls back to the built-in mark. */
   logoUrl?: string;
   /** Built-in mark used when no logoUrl is set. */
-  mark: 'pulse' | 'nxss' | 'weather';
+  mark: 'pulse' | 'nxss' | 'weather' | 'setu' | 'policy';
   color: string;
 }
 
@@ -218,6 +218,20 @@ const APP_CAROUSEL_ITEMS: IAppCarouselItem[] = [
     url: 'https://weather.example.com',
     mark: 'weather',
     color: '#0369a1'
+  },
+  {
+    name: 'Setu',
+    description: 'Raise and track service requests and tickets.',
+    url: 'https://setu.example.com',
+    mark: 'setu',
+    color: '#0ea5e9'
+  },
+  {
+    name: 'Policy Portal',
+    description: 'Company policies, procedures and acknowledgements.',
+    url: 'https://policies.example.com',
+    mark: 'policy',
+    color: '#b45309'
   }
 ];
 
@@ -232,6 +246,23 @@ function AppMark({ mark }: { mark: IAppCarouselItem['mark'] }): React.ReactEleme
         <circle cx="12" cy="12" r="4" />
         <path d="M12 3v2M3 12h2M5.6 5.6l1.4 1.4M18.4 5.6L17 7" />
         <path d="M11 25h12a5 5 0 0 0 .6-9.96A7 7 0 0 0 10.2 16.4 4.3 4.3 0 0 0 11 25z" />
+      </svg>
+    );
+  }
+  if (mark === 'setu') {
+    return (
+      <svg {...common}>
+        <path d="M3 24h26" />
+        <path d="M6 24c0-8 4-12 10-12s10 4 10 12" />
+        <path d="M11 24v-6M16 24v-9M21 24v-6" />
+      </svg>
+    );
+  }
+  if (mark === 'policy') {
+    return (
+      <svg {...common}>
+        <path d="M16 3l10 4v8c0 6-4 10-10 14C10 25 6 21 6 15V7z" />
+        <path d="M11.5 15.5l3 3 6-6" />
       </svg>
     );
   }
@@ -1248,7 +1279,6 @@ export default class CompanyIntranet extends React.Component<ICompanyIntranetPro
     } = this.props;
 
     const quickLinks: IQuickLink[] = this._getQuickLinks();
-    const tiles: IQuickLink[] = quickLinks.slice(0, 6);
     const upcomingEvents: IIntranetEvent[] = this._getUpcomingEvents();
     const youtubeId: string | undefined = this._getYouTubeId(youtubeUrl);
     const videoFile: string = videoUrl && this._safeUrl(videoUrl) !== '#' ? this._safeUrl(videoUrl) : '';
@@ -1456,29 +1486,6 @@ export default class CompanyIntranet extends React.Component<ICompanyIntranetPro
         </header>
 
         <AppCarousel />
-
-        <section className={styles.section} id="need" data-reveal="1">
-          <div className={styles.sectionHeader}>
-            <h2 className={styles.sectionTitle}>Everything you need</h2>
-            <span className={styles.sectionHint}>One click to the tools you use every day</span>
-          </div>
-          <div className={styles.tiles}>
-            {tiles.map((link: IQuickLink, index: number): React.ReactElement => (
-              <a
-                key={`${link.label}-${link.url}`}
-                className={`${styles.tile} ${index === 0 ? styles.tileHighlighted : ''}`}
-                style={{ '--stagger': `${index * 55}ms` } as React.CSSProperties}
-                href={this._safeUrl(link.url)}
-              >
-                <span className={styles.tileIcon}>
-                  <Icon iconName={link.icon || 'Link'} />
-                </span>
-                <span className={styles.tileLabel}>{(link.label)}</span>
-                <Icon iconName="ChevronRight" className={styles.tileChevron} />
-              </a>
-            ))}
-          </div>
-        </section>
 
         {showStatsSection && (
           <section className={styles.section} data-reveal="1">

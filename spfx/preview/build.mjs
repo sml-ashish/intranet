@@ -100,9 +100,9 @@ const html = `<!doctype html>
     background: #dcfce7; border: 1px solid #86efac;
     padding: 4px 10px; border-radius: 999px;
   }
-  .shell { max-width: 1180px; margin: 0 auto; padding: 26px 22px 64px; }
+  .shell { max-width: none; margin: 0; padding: 0; }
   .hint {
-    margin-top: 26px; font-size: 12px; color: #6d5f5f; text-align: center; line-height: 1.7;
+    margin: 0; padding: 18px 22px 28px; font-size: 12px; color: #6d5f5f; text-align: center; line-height: 1.7;
   }
   .hint code { background: #ffffff; border: 1px solid #e3e5ec; padding: 1px 6px; border-radius: 6px; }
 </style>

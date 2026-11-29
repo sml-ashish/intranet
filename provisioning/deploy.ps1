@@ -335,6 +335,8 @@ if (-not $SkipAppDeployment -and $SppkgPath) {
 
     if ($AddWebPart) {
         Write-Host "Adding the Company Intranet web part to Home.aspx..." -ForegroundColor Cyan
+        # Full-width section so the site fills the screen like a normal website
+        Add-PnPPageSection -Page "Home" -SectionTemplate OneColumnFullWidth -Order 1
         Add-PnPPageWebPart -Page "Home" -ComponentId $WebPartId -Section 1 -Column 1
     }
 }
