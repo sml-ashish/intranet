@@ -52,6 +52,8 @@ interface ICompanyIntranetState {
   calendarError: string | undefined;
   heroImages: string[];
   heroIndex: number;
+  /** Only filled when the page address has ?heroDebug=1 */
+  heroDebug?: string;
   isVideoPlaying: boolean;
 }
 
@@ -989,23 +991,131 @@ export default class CompanyIntranet extends React.Component<ICompanyIntranetPro
       return Promise.resolve();
     }
 
-    return this._getListItems<IClientLogo>(
+    // Where to look, in order: the web part setting, then the usual names, then the Site Assets hero folders.
+    // An entry containing "/" is a folder ("Site Assets/siteAssets/hero"); anything else is a whole library.
+    const siteRoot: string = (this.props.context.pageContext.web.serverRelativeUrl || '').replace(/\/+$/, '');
+    const sources: string[] = [
       heroImagesListTitle,
-      '?$select=Id,Title,File/ServerRelativeUrl&$expand=File&$top=12'
-    )
-      .then((items: IClientLogo[]) => {
-        const urls: string[] = items
+      `${siteRoot}/SiteAssets/siteAssets/hero`,
+      'Hero Images',
+      'HeroImages',
+      'Hero images',
+      'Site Assets/siteAssets/hero',
+      'Site Assets/hero',
+      'Site Assets/Hero'
+    ].filter((t: string, i: number, all: string[]): boolean => !!t && all.indexOf(t) === i);
+
+    const fromLibrary = (title: string): Promise<string[]> =>
+      this._getListItems<IClientLogo>(
+        title,
+        '?$select=Id,Title,File/ServerRelativeUrl&$expand=File&$top=100'
+      ).then((items: IClientLogo[]): string[] =>
+        items
           .map((item: IClientLogo): string => (item.File && item.File.ServerRelativeUrl) || '')
           .filter((url: string): boolean => /\.(jpe?g|png|webp|gif)$/i.test(url))
-          .sort((a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0))
-          .map((url: string): string => encodeURI(this._safeUrl(url)));
+          .sort((a: string, b: string): number => (a.toLowerCase() < b.toLowerCase() ? -1 : a.toLowerCase() > b.toLowerCase() ? 1 : 0))
+          .slice(0, 12)
+          .map((url: string): string => encodeURI(this._safeUrl(url)))
+      );
 
-        this.setState({ heroImages: urls, heroIndex: 0 }, () => this._startSlideshow());
+    const log: string[] = [];
+
+    const attempt = (i: number): Promise<string[]> => {
+      if (i >= sources.length) {
+        return Promise.resolve([]);
+      }
+      const source: string = sources[i];
+      const load: Promise<string[]> = source.indexOf('/') !== -1 ? this._loadHeroFolderImages(source) : fromLibrary(source);
+      return load
+        .then((urls: string[]): string[] | Promise<string[]> => {
+          if (urls.length === 0) {
+            // eslint-disable-next-line no-console
+            console.warn(`[SML Cosmos] Hero images: "${source}" has no .jpg/.png/.webp photos.`);
+            log.push(`${source}: no photos`);
+            return attempt(i + 1);
+          }
+          // eslint-disable-next-line no-console
+          console.info(`[SML Cosmos] Hero images: using ${urls.length} photo(s) from "${source}".`);
+          log.push(`using ${urls.length} photo(s) from ${source}: ${urls[0]}`);
+          return urls;
+        })
+        .catch((error: Error): Promise<string[]> => {
+          // eslint-disable-next-line no-console
+          console.warn(`[SML Cosmos] Hero images: "${source}" - ${error && error.message ? error.message : 'could not read'}.`);
+          log.push(`${source}: ${error && error.message ? error.message : 'could not read'}`);
+          return attempt(i + 1);
+        });
+    };
+
+    const debug: boolean = typeof window !== 'undefined' && window.location.search.indexOf('heroDebug') !== -1;
+
+    return attempt(0).then((urls: string[]) => {
+      // No photos found anywhere -> the red gradient stays as the hero background.
+      this.setState(
+        { heroImages: urls, heroIndex: 0, heroDebug: debug ? log.join('  |  ') : undefined },
+        () => this._startSlideshow()
+      );
+
+      if (debug && urls.length > 0) {
+        const probe: HTMLImageElement = new Image();
+        probe.onload = (): void => {
+          this.setState((prev: ICompanyIntranetState) => ({ heroDebug: `${prev.heroDebug || ''}  |  photo loads OK` }));
+        };
+        probe.onerror = (): void => {
+          this.setState((prev: ICompanyIntranetState) => ({ heroDebug: `${prev.heroDebug || ''}  |  PHOTO FAILED TO LOAD (check the file address / permissions)` }));
+        };
+        probe.src = urls[0];
+      }
+    });
+  }
+
+  /** Photos (.jpg/.png/.webp) directly inside one folder, e.g. "Site Assets/siteAssets/hero". */
+  private _loadHeroFolderImages(setting: string): Promise<string[]> {
+    const { context } = this.props;
+    const web: string = context.pageContext.web.absoluteUrl;
+    const trimmed: string = setting.trim();
+
+    const folderUrl: Promise<string> = trimmed.charAt(0) === '/'
+      ? Promise.resolve(trimmed.replace(/\/+$/, ''))
+      : ((): Promise<string> => {
+        const parts: string[] = trimmed.replace(/^\/+|\/+$/g, '').split('/');
+        const lib: string = parts[0].toLowerCase().replace(/\s/g, '') === 'siteassets' ? 'Site Assets' : parts[0];
+        const rest: string = parts.slice(1).join('/');
+        return context.spHttpClient
+          .get(
+            `${web}/_api/web/lists/getbytitle('${encodeURIComponent(lib.replace(/'/g, "''"))}')/rootFolder?$select=ServerRelativeUrl`,
+            SPHttpClient.configurations.v1
+          )
+          .then((response: SPHttpClientResponse) => {
+            if (!response.ok) {
+              throw new Error(`Library "${lib}" not found (${response.status})`);
+            }
+            return response.json() as Promise<{ ServerRelativeUrl: string }>;
+          })
+          .then((root: { ServerRelativeUrl: string }): string => (rest ? `${root.ServerRelativeUrl}/${rest}` : root.ServerRelativeUrl));
+      })();
+
+    return folderUrl
+      .then((folder: string) =>
+        context.spHttpClient.get(
+          `${web}/_api/web/GetFolderByServerRelativeUrl('${encodeURIComponent(folder.replace(/'/g, "''"))}')/Files?$select=Name,ServerRelativeUrl&$top=100`,
+          SPHttpClient.configurations.v1
+        )
+      )
+      .then((response: SPHttpClientResponse) => {
+        if (!response.ok) {
+          throw new Error(`Folder not found (${response.status})`);
+        }
+        return response.json() as Promise<{ value: Array<{ Name: string; ServerRelativeUrl: string }> }>;
       })
-      .catch(() => {
-        // Missing library → the red gradient stays as the hero background.
-        this.setState({ heroImages: [], heroIndex: 0 });
-      });
+      .then((data: { value: Array<{ Name: string; ServerRelativeUrl: string }> }): string[] =>
+        (data.value || [])
+          .map((f: { Name: string; ServerRelativeUrl: string }): string => f.ServerRelativeUrl || '')
+          .filter((url: string): boolean => /\.(jpe?g|png|webp|gif)$/i.test(url))
+          .sort((a: string, b: string): number => (a.toLowerCase() < b.toLowerCase() ? -1 : a.toLowerCase() > b.toLowerCase() ? 1 : 0))
+          .slice(0, 12)
+          .map((url: string): string => encodeURI(this._safeUrl(url)))
+      );
   }
 
   private _startSlideshow(): void {
@@ -1330,6 +1440,17 @@ export default class CompanyIntranet extends React.Component<ICompanyIntranetPro
             </div>
           )}
           <div className={styles.heroShade} aria-hidden="true" />
+          {this.state.heroDebug !== undefined && (
+            <div
+              style={{
+                position: 'absolute', left: 16, bottom: 10, zIndex: 6, maxWidth: '92%',
+                padding: '6px 10px', borderRadius: 8, background: 'rgba(0,0,0,0.75)',
+                color: '#fff', fontSize: 12, lineHeight: 1.4, wordBreak: 'break-all'
+              }}
+            >
+              Hero images: {this.state.heroDebug || 'nothing found'}
+            </div>
+          )}
 
           <nav className={`${styles.navbar} ${styles.heroNav}`} aria-label="Intranet sections">
             <a className={styles.navBrand} href="#home">

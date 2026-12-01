@@ -286,6 +286,9 @@
    ================================================================ */
 
 .hero {
+  /* the hero follows the screen width (side margin 4vw) and is only capped on ultra-wide monitors */
+  --gutter: max(4vw, calc((100% - 2400px) / 2));
+
   position: relative;
   overflow: hidden;
   margin-top: 0;
@@ -1866,7 +1869,7 @@
 .heroWelcome {
   margin: 0;
   font-family: var(--font-head);
-  font-size: clamp(30px, 4vw, 46px);
+  font-size: clamp(30px, 3.2vw, 68px);
   font-weight: 700;
   letter-spacing: -0.01em;
   color: #ffffff;
@@ -1875,9 +1878,9 @@
 
 .heroPanel {
   display: grid;
-  grid-template-columns: 200px minmax(0, 1fr) 310px;
-  gap: 18px;
-  padding: 16px;
+  grid-template-columns: clamp(200px, 15vw, 340px) minmax(0, 1fr) clamp(310px, 22vw, 480px);
+  gap: clamp(18px, 1.3vw, 28px);
+  padding: clamp(16px, 1.1vw, 26px);
   border-radius: 22px;
   background: rgba(255, 255, 255, 0.16);
   border: 1px solid rgba(255, 255, 255, 0.34);
@@ -1900,11 +1903,11 @@
   display: flex;
   align-items: center;
   gap: 12px;
-  min-height: 40px;
+  min-height: clamp(40px, 2.6vw, 58px);
   padding: 0 8px;
   border-radius: 10px;
   color: #ffffff;
-  font-size: 15px;
+  font-size: clamp(15px, calc(0.45vw + 9px), 21px);
   font-weight: 600;
   text-decoration: none;
   text-shadow: 0 1px 8px rgba(0, 0, 0, 0.35);
@@ -1930,7 +1933,7 @@
 
 .heroVideo {
   position: relative;
-  min-height: 320px;
+  min-height: clamp(320px, 38vh, 680px);
   border-radius: 16px;
   overflow: hidden;
   background: var(--c-red-deep);

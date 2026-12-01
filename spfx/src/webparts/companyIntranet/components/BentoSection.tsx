@@ -25,18 +25,32 @@ interface ISlide {
   email?: string;
   mailSubject?: string;
   accent: Accent;
+  /** The photo is a finished poster/announcement: show it whole, with no crop, shade or caption. */
+  poster?: boolean;
+}
+
+interface IDocItem {
+  key: string;
+  name: string;
+  url: string;
+  ext: string;
+  modified?: string;
 }
 
 interface IBentoData {
   celebrations: ISlide[];
   joiners: ISlide[];
   recognition: ISlide[];
+  docs: IDocItem[];
+  docsViewAll?: string;
 }
 
 interface IBentoSectionProps {
   context: ICompanyIntranetProps['context'];
   celebrationsListTitle: string;
   recognitionListTitle: string;
+  /** Document library shown in the small Documents card. Default: Documents */
+  documentsListTitle?: string;
   isPreview: boolean;
 }
 
@@ -104,6 +118,37 @@ function getRows(context: ICompanyIntranetProps['context'], listTitle: string, q
     .then((data: { value: IRow[] }): IRow[] => data.value || []);
 }
 
+function getJson<T>(context: ICompanyIntranetProps['context'], path: string): Promise<T> {
+  return context.spHttpClient.get(`${context.pageContext.web.absoluteUrl}${path}`, SPHttpClient.configurations.v1)
+    .then((response: SPHttpClientResponse) => {
+      if (!response.ok) {
+        throw new Error(String(response.status));
+      }
+      return response.json() as Promise<T>;
+    });
+}
+
+function extOf(fileName: string): string {
+  const i: number = fileName.lastIndexOf('.');
+  return i > 0 ? fileName.substring(i + 1).toLowerCase() : '';
+}
+
+function docIcon(ext: string): string {
+  if (ext === 'pdf') { return 'PDF'; }
+  if (ext === 'doc' || ext === 'docx') { return 'WordDocument'; }
+  if (ext === 'xls' || ext === 'xlsx' || ext === 'csv') { return 'ExcelDocument'; }
+  if (ext === 'ppt' || ext === 'pptx') { return 'PowerPointDocument'; }
+  return 'Page';
+}
+
+function docTone(ext: string): string {
+  if (ext === 'pdf') { return styles.docPdf; }
+  if (ext === 'doc' || ext === 'docx') { return styles.docWord; }
+  if (ext === 'xls' || ext === 'xlsx' || ext === 'csv') { return styles.docExcel; }
+  if (ext === 'ppt' || ext === 'pptx') { return styles.docPpt; }
+  return '';
+}
+
 function demoData(today: Date): IBentoData {
   const day = (n: number): Date => new Date(today.getFullYear(), today.getMonth(), today.getDate() + n);
   return {
@@ -112,13 +157,20 @@ function demoData(today: Date): IBentoData {
       { key: 'c2', chip: '5 years with us · on ' + shortDate(day(5)), title: 'Meera Shah', sub: 'Finance', accent: 'green' }
     ],
     joiners: [
-      { key: 'j1', chip: 'Welcome aboard', title: 'Karan Patel', sub: 'Safety & Compliance', foot: 'Joined ' + shortDate(day(-6)), accent: 'green' },
-      { key: 'j2', chip: 'Welcome aboard', title: 'Neha Iyer', sub: 'People & Culture', foot: 'Joined ' + shortDate(day(-14)), accent: 'green' }
+      { key: 'j1', chip: 'Welcome aboard', title: 'Karan Patel', sub: 'Safety & Compliance', foot: 'Joined ' + shortDate(day(-6)), accent: 'green', poster: true },
+      { key: 'j2', chip: 'Welcome aboard', title: 'Neha Iyer', sub: 'People & Culture', foot: 'Joined ' + shortDate(day(-14)), accent: 'green', poster: true }
     ],
     recognition: [
       { key: 'r1', chip: 'Team Award', title: 'Site Team Alpha', sub: 'Zero-incident month on the Pune project', foot: shortDate(day(-3)), accent: 'gold' },
       { key: 'r2', chip: 'Spot Award', title: 'Ravi Menon', sub: 'Quick thinking during a critical lift', foot: shortDate(day(-9)), accent: 'gold' }
-    ]
+    ],
+    docs: [
+      { key: 'd1', name: 'Leave Policy 2026', url: '#', ext: 'pdf', modified: shortDate(day(-2)) },
+      { key: 'd2', name: 'Safety Handbook', url: '#', ext: 'docx', modified: shortDate(day(-5)) },
+      { key: 'd3', name: 'Holiday Calendar', url: '#', ext: 'xlsx', modified: shortDate(day(-8)) },
+      { key: 'd4', name: 'Town Hall Deck', url: '#', ext: 'pptx', modified: shortDate(day(-12)) }
+    ],
+    docsViewAll: '#'
   };
 }
 
@@ -170,9 +222,12 @@ function LoopTile({ className, icon, label, slides, emptyText, intervalMs }: ILo
     }
   }, [count, active]);
 
+  const activeSlide: ISlide | undefined = slides[active];
+  const fullActive: boolean = !!activeSlide && !!activeSlide.poster && !!activeSlide.photoUrl && !broken[activeSlide.key];
+
   return (
     <article
-      className={`${styles.tile} ${className}`}
+      className={`${styles.tile} ${className} ${fullActive ? styles.tileFull : ''}`}
       aria-roledescription="carousel"
       aria-label={label}
       onMouseEnter={(): void => setPaused(true)}
@@ -199,13 +254,36 @@ function LoopTile({ className, icon, label, slides, emptyText, intervalMs }: ILo
       {slides.map((s: ISlide, i: number): React.ReactElement => {
         const on: boolean = i === active;
         const showPhoto: boolean = !!s.photoUrl && !broken[s.key];
+        const fullPhoto: boolean = !!s.poster && showPhoto;
         return (
           <div
             key={s.key}
             className={`${styles.slide} ${on ? styles.slideOn : ''} ${s.accent === 'green' ? styles.accentGreen : s.accent === 'gold' ? styles.accentGold : ''}`}
             aria-hidden={!on}
           >
-            {showPhoto ? (
+            {fullPhoto ? (
+              <>
+                <img className={styles.coverBlur} src={s.photoUrl} alt="" aria-hidden="true" draggable={false} />
+                <img
+                  className={styles.coverFull}
+                  src={s.photoUrl}
+                  alt={on ? s.title : ''}
+                  draggable={false}
+                  onError={(): void => setBroken((p: Record<string, boolean>) => ({ ...p, [s.key]: true }))}
+                />
+                {s.email && (
+                  <a
+                    className={styles.wishFloat}
+                    href={`mailto:${s.email}?subject=${encodeURIComponent(s.mailSubject || 'Congratulations!')}`}
+                    tabIndex={on ? undefined : -1}
+                    title="Send wishes"
+                    aria-label={`Send wishes to ${s.title}`}
+                  >
+                    <Icon iconName="Mail" />
+                  </a>
+                )}
+              </>
+            ) : showPhoto ? (
               <img
                 className={styles.cover}
                 src={s.photoUrl}
@@ -218,8 +296,8 @@ function LoopTile({ className, icon, label, slides, emptyText, intervalMs }: ILo
                 <span className={styles.initials} aria-hidden="true">{initialsOf(s.title)}</span>
               </div>
             )}
-            <div className={styles.shade} />
-            <div className={styles.caption}>
+            {!fullPhoto && <div className={styles.shade} />}
+            {!fullPhoto && <div className={styles.caption}>
               <span className={styles.chip}>{s.chip}</span>
               <h3 className={styles.slideTitle}>{s.title}</h3>
               {s.sub && <p className={styles.slideSub}>{s.sub}</p>}
@@ -234,7 +312,7 @@ function LoopTile({ className, icon, label, slides, emptyText, intervalMs }: ILo
                   Send wishes
                 </a>
               )}
-            </div>
+            </div>}
           </div>
         );
       })}
@@ -257,14 +335,54 @@ function LoopTile({ className, icon, label, slides, emptyText, intervalMs }: ILo
   );
 }
 
-export function BentoSection({ context, celebrationsListTitle, recognitionListTitle, isPreview }: IBentoSectionProps): React.ReactElement {
+/** Small tile listing the latest files from a document library. */
+function DocsTile({ className, docs, viewAll }: { className: string; docs: IDocItem[]; viewAll?: string }): React.ReactElement {
+  return (
+    <article className={`${styles.tile} ${className}`} aria-label="Documents">
+      <div className={styles.tileLabel}>
+        <Icon iconName="DocumentSet" />
+        Documents
+      </div>
+      {viewAll && docs.length > 0 && (
+        <a className={styles.viewAll} href={viewAll} target="_blank" rel="noopener noreferrer">
+          View all
+          <Icon iconName="ChevronRight" />
+        </a>
+      )}
+
+      {docs.length === 0 ? (
+        <div className={styles.emptyTile}>
+          <p>No documents to show yet.</p>
+        </div>
+      ) : (
+        <ul className={styles.docList}>
+          {docs.map((d: IDocItem): React.ReactElement => (
+            <li key={d.key}>
+              <a className={styles.docRow} href={d.url} target="_blank" rel="noopener noreferrer">
+                <span className={`${styles.docBadge} ${docTone(d.ext)}`} aria-hidden="true">
+                  <Icon iconName={docIcon(d.ext)} />
+                </span>
+                <span className={styles.docText}>
+                  <span className={styles.docName}>{d.name}</span>
+                  {d.modified && <span className={styles.docMeta}>Updated {d.modified}</span>}
+                </span>
+              </a>
+            </li>
+          ))}
+        </ul>
+      )}
+    </article>
+  );
+}
+
+export function BentoSection({ context, celebrationsListTitle, recognitionListTitle, documentsListTitle, isPreview }: IBentoSectionProps): React.ReactElement {
   const [data, setData] = React.useState<IBentoData | undefined>(undefined);
 
   React.useEffect((): (() => void) => {
     let cancelled = false;
     const now: Date = new Date();
     const today: Date = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-    const empty: IBentoData = { celebrations: [], joiners: [], recognition: [] };
+    const empty: IBentoData = { celebrations: [], joiners: [], recognition: [], docs: [] };
 
     if (isPreview) {
       setData(demoData(today));
@@ -340,7 +458,8 @@ export function BentoSection({ context, celebrationsListTitle, recognitionListTi
                     photoUrl,
                     email: email || undefined,
                     mailSubject: 'Welcome to SML Cosmos!',
-                    accent: 'green'
+                    accent: 'green',
+                    poster: true
                   }
                 });
               }
@@ -378,7 +497,8 @@ export function BentoSection({ context, celebrationsListTitle, recognitionListTi
                   sub: asString(pickValue(row, ['RecognitionReason', 'Reason', 'Description', 'Message'])).trim(),
                   foot: date ? shortDate(date) : undefined,
                   photoUrl: imageUrl(asString(pickValue(row, ['RecognitionPhoto', 'Photo', 'Picture', 'Image']))),
-                  accent: 'gold'
+                  accent: 'gold',
+                  poster: true
                 }
               };
             })
@@ -389,13 +509,76 @@ export function BentoSection({ context, celebrationsListTitle, recognitionListTi
         .catch((): Partial<IBentoData> => ({}));
     };
 
-    Promise.all([loadPeople(), loadRecognition()])
+    const loadDocs = (): Promise<Partial<IBentoData>> => {
+      let titles: string[] = documentsListTitle ? [documentsListTitle] : ['Documents', 'Shared Documents'];
+      let discovered: boolean = !!documentsListTitle;
+      const tried: string[] = [];
+      const origin: string = context.pageContext.web.absoluteUrl.replace(/^(https?:\/\/[^/]+).*$/i, '$1');
+      const query: string =
+        '?$select=Id,FileLeafRef,FileRef,Modified,File_x0020_Type&$filter=FSObjType eq 0&$orderby=Modified desc&$top=4';
+      const SYSTEM_LIBRARIES: string[] = ['site assets', 'style library', 'form templates', 'site pages', 'hero images', 'client logos', 'leadership'];
+
+      const attempt = (i: number): Promise<Partial<IBentoData>> => {
+        if (i >= titles.length) {
+          if (discovered) {
+            return Promise.resolve({});
+          }
+          // No luck with the usual names: look up the site's own document libraries and try those.
+          discovered = true;
+          return getJson<{ value: Array<{ Title: string }> }>(
+            context,
+            "/_api/web/lists?$filter=BaseTemplate eq 101 and Hidden eq false&$select=Title&$top=20"
+          )
+            .then((res: { value: Array<{ Title: string }> }): Promise<Partial<IBentoData>> => {
+              titles = (res.value || [])
+                .map((l: { Title: string }): string => l.Title)
+                .filter((t: string): boolean => tried.indexOf(t) === -1 && SYSTEM_LIBRARIES.indexOf(t.toLowerCase()) === -1);
+              return attempt(0);
+            })
+            .catch((): Partial<IBentoData> => ({}));
+        }
+        const title: string = titles[i];
+        tried.push(title);
+        const enc: string = encodeURIComponent(title.replace(/'/g, "''"));
+        return Promise.all([
+          getRows(context, title, query),
+          getJson<{ ServerRelativeUrl?: string }>(context, `/_api/web/lists/getbytitle('${enc}')/rootFolder?$select=ServerRelativeUrl`)
+            .catch((): { ServerRelativeUrl?: string } => ({}))
+        ])
+          .then((res: [IRow[], { ServerRelativeUrl?: string }]): Partial<IBentoData> | Promise<Partial<IBentoData>> => {
+            if (res[0].length === 0) {
+              return attempt(i + 1);
+            }
+            const docs: IDocItem[] = res[0].map((row: IRow): IDocItem => {
+              const file: string = asString(row.FileLeafRef);
+              const ext: string = (asString(row.File_x0020_Type) || extOf(file)).toLowerCase();
+              const modified: Date | undefined = parseDay(asString(row.Modified));
+              const office: boolean = ['doc', 'docx', 'xls', 'xlsx', 'ppt', 'pptx'].indexOf(ext) !== -1;
+              const dot: number = file.lastIndexOf('.');
+              return {
+                key: `d${String(row.Id || file)}`,
+                name: dot > 0 ? file.substring(0, dot) : file,
+                url: `${origin}${asString(row.FileRef)}${office ? '?web=1' : ''}`,
+                ext,
+                modified: modified ? shortDate(modified) : undefined
+              };
+            });
+            return { docs, docsViewAll: res[1].ServerRelativeUrl ? `${origin}${res[1].ServerRelativeUrl}` : undefined };
+          })
+          .catch((): Promise<Partial<IBentoData>> => attempt(i + 1));
+      };
+      return attempt(0);
+    };
+
+    Promise.all([loadPeople(), loadRecognition(), loadDocs()])
       .then((parts: Array<Partial<IBentoData>>): void => {
         if (!cancelled) {
           setData({
             celebrations: parts[0].celebrations || empty.celebrations,
             joiners: parts[0].joiners || empty.joiners,
-            recognition: parts[1].recognition || empty.recognition
+            recognition: parts[1].recognition || empty.recognition,
+            docs: parts[2].docs || empty.docs,
+            docsViewAll: parts[2].docsViewAll
           });
         }
       })
@@ -406,7 +589,7 @@ export function BentoSection({ context, celebrationsListTitle, recognitionListTi
       });
 
     return (): void => { cancelled = true; };
-  }, [context, celebrationsListTitle, recognitionListTitle, isPreview]);
+  }, [context, celebrationsListTitle, recognitionListTitle, documentsListTitle, isPreview]);
 
   if (!data) {
     return <></>;
@@ -423,10 +606,10 @@ export function BentoSection({ context, celebrationsListTitle, recognitionListTi
         <LoopTile
           className={styles.cel}
           icon="Cake"
-          label="Celebrations"
-          slides={data.celebrations}
-          emptyText={`No birthdays or work anniversaries in the next ${LOOK_AHEAD_DAYS} days.`}
-          intervalMs={5000}
+          label="Celebrations & new joiners"
+          slides={[...data.celebrations, ...data.joiners]}
+          emptyText={`No birthdays, work anniversaries or new joiners right now.`}
+          intervalMs={5500}
         />
         <LoopTile
           className={styles.rec}
@@ -436,14 +619,7 @@ export function BentoSection({ context, celebrationsListTitle, recognitionListTi
           emptyText="No recognitions to show yet."
           intervalMs={6000}
         />
-        <LoopTile
-          className={styles.join}
-          icon="AddFriend"
-          label="New joiners"
-          slides={data.joiners}
-          emptyText={`No new joiners in the last ${NEW_JOINER_DAYS} days.`}
-          intervalMs={5500}
-        />
+        <DocsTile className={styles.docs} docs={data.docs} viewAll={data.docsViewAll} />
       </div>
     </section>
   );
