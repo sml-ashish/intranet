@@ -37,9 +37,9 @@
       "featuredAppsListTitle": "Featured Apps",
       "departmentsListTitle": "Departments",
       "clientLogosListTitle": "Client Logos",
-      "ctaHeading": "Safety first. Report an incident",
-      "ctaText": "See something unsafe? One click reaches the safety team — every report keeps the crew home safe.",
-      "ctaButtonText": "Report an incident",
+      "ctaHeading": "IT support. Raise an incident ticket",
+      "ctaText": "Something not working? Raise a ticket and the IT team will pick it up. You can track it until it is resolved.",
+      "ctaButtonText": "Raise a ticket",
       "ctaUrl": "/Lists/QuickLinks",
       "hrContact": "",
       "itContact": ""

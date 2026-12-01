@@ -16,15 +16,27 @@ import type { IQuickLink } from './components/IntranetModels';
 
 /** Left-hand hero links: label + icon defaults (URLs are filled in the property pane). */
 const HERO_LINK_DEFAULTS: Array<{ label: string; icon: string }> = [
-  { label: 'Time Sheets', icon: 'Clock' },
-  { label: 'Time Off', icon: 'Airplane' },
-  { label: 'Benefits', icon: 'Heart' },
-  { label: 'Projects', icon: 'ProjectCollection' },
-  { label: 'Helpdesk', icon: 'Headset' },
-  { label: 'Directory', icon: 'ContactList' },
+  { label: 'Website', icon: 'Globe' },
+  { label: 'LinkedIn', icon: 'LinkedIn' },
+  { label: 'YouTube', icon: 'YouTube' },
+  { label: 'Twitter', icon: 'Twitter' },
+  { label: 'Facebook', icon: 'Facebook' },
+  { label: 'Instagram', icon: 'Instagram' },
   { label: 'Org Chart', icon: 'Org' },
-  { label: 'Expenses', icon: 'Money' }
+  { label: 'Helpdesk', icon: 'Headset' }
 ];
+
+/** Banner wording from an earlier version: if a page still has it saved, show the current default instead. */
+const LEGACY_CTA_TEXT: string[] = [
+  'Safety first. Report an incident',
+  'See something unsafe? One click reaches the safety team \u2014 every report keeps the crew home safe.',
+  'Report an incident'
+];
+
+function freshCta(saved: string | undefined, fallback: string): string {
+  const value: string = (saved || '').trim();
+  return value && LEGACY_CTA_TEXT.indexOf(value) === -1 ? value : fallback;
+}
 
 export interface ICompanyIntranetWebPartProps {
   title: string;
@@ -102,9 +114,9 @@ export default class CompanyIntranetWebPart extends BaseClientSideWebPart<ICompa
         leadersListTitle: this.properties.leadersListTitle || 'Leadership',
         celebrationsListTitle: this.properties.celebrationsListTitle || 'Celebrations',
         recognitionListTitle: this.properties.recognitionListTitle || 'Recognition',
-        ctaHeading: this.properties.ctaHeading || strings.DefaultCtaHeading,
-        ctaText: this.properties.ctaText || strings.DefaultCtaText,
-        ctaButtonText: this.properties.ctaButtonText || strings.DefaultCtaButtonText,
+        ctaHeading: freshCta(this.properties.ctaHeading, strings.DefaultCtaHeading),
+        ctaText: freshCta(this.properties.ctaText, strings.DefaultCtaText),
+        ctaButtonText: freshCta(this.properties.ctaButtonText, strings.DefaultCtaButtonText),
         ctaUrl: this.properties.ctaUrl || strings.DefaultCtaUrl,
         hrContact: this.properties.hrContact || '',
         itContact: this.properties.itContact || '',

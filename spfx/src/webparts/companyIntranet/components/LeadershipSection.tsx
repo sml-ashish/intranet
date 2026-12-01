@@ -1,5 +1,6 @@
 import * as React from 'react';
-import styles from './CompanyIntranet.module.scss';
+import shared from './CompanyIntranet.module.scss';
+import styles from './LeadershipSection.module.scss';
 import type { ICompanyIntranetProps } from './ICompanyIntranetProps';
 import { asString, pickValue, toDirectImageUrl } from './ListHelpers';
 import { SPHttpClient, SPHttpClientResponse } from '@microsoft/sp-http';
@@ -26,14 +27,8 @@ function getInitialsOf(name: string): string {
   return name.split(/\s+/).filter(Boolean).slice(0, 2).map((w: string): string => w.charAt(0).toUpperCase()).join('');
 }
 
-/** How long each leader stays centred before the carousel advances. */
-const LEADER_AUTOPLAY_MS = 3000;
-
-/** Cards further than this from the centre are parked off-screen (no transition) so the loop wraps unseen. */
-const MAX_VISIBLE_OFFSET = 3;
-
-/** The loop needs enough cards to wrap off-screen, so short lists are repeated up to this many. */
-const MIN_LOOP_CARDS = 10;
+/** How long the row waits before sliding on by one card. */
+const AUTOPLAY_MS = 4500;
 
 interface ILeadershipSectionProps {
   context: ICompanyIntranetProps['context'];
@@ -42,37 +37,18 @@ interface ILeadershipSectionProps {
   isPreview: boolean;
 }
 
-/** Shortest signed distance from the active card, so the carousel wraps seamlessly. */
-function offsetOf(index: number, active: number, count: number): number {
-  let d: number = index - active;
-  const half: number = count / 2;
-  if (d > half) {
-    d -= count;
-  } else if (d < -half) {
-    d += count;
-  }
-  return d;
-}
-
 export function LeadershipSection({ context, listTitle, isPreview }: ILeadershipSectionProps): React.ReactElement {
   // undefined = still loading (nothing is drawn, so placeholder names never flash)
   const [leaders, setLeaders] = React.useState<ILeader[] | undefined>(undefined);
-  const [active, setActive] = React.useState<number>(0);
-  const [hovered, setHovered] = React.useState<boolean>(false);
-  const [focused, setFocused] = React.useState<boolean>(false);
+  const [paused, setPaused] = React.useState<boolean>(false);
   const [reducedMotion, setReducedMotion] = React.useState<boolean>(false);
   const [brokenPhotos, setBrokenPhotos] = React.useState<Record<string, boolean>>({});
+  const [canPrev, setCanPrev] = React.useState<boolean>(false);
+  const [canNext, setCanNext] = React.useState<boolean>(false);
+  const stripRef = React.useRef<HTMLDivElement>(null);
 
-  const base: ILeader[] = leaders || [];
-  const baseCount: number = base.length;
-  // Repeat short lists so the endless loop always has cards waiting off-screen on both sides.
-  const reps: number = baseCount > 0 ? Math.ceil(MIN_LOOP_CARDS / baseCount) : 1;
-  const list: ILeader[] = [];
-  for (let r = 0; r < reps; r++) {
-    base.forEach((l: ILeader): void => { list.push(l); });
-  }
+  const list: ILeader[] = leaders || [];
   const count: number = list.length;
-  const activeBase: number = baseCount > 0 ? active % baseCount : 0;
 
   // ---- Load the leaders from the SharePoint list (HR edits the list, no code change) ----
   React.useEffect((): (() => void) => {
@@ -82,7 +58,6 @@ export function LeadershipSection({ context, listTitle, isPreview }: ILeadership
         return;
       }
       setLeaders(items);
-      setActive(0);
       setBrokenPhotos({});
     };
 
@@ -145,139 +120,135 @@ export function LeadershipSection({ context, listTitle, isPreview }: ILeadership
     return undefined;
   }, []);
 
-  const goTo = (i: number): void => {
-    if (count > 0) {
-      setActive(((i % count) + count) % count);
+  /** Greys out the arrows when the row cannot move any further that way. */
+  const updateEdges = React.useCallback((): void => {
+    const el: HTMLDivElement | null = stripRef.current;
+    if (!el) {
+      return;
     }
+    setCanPrev(el.scrollLeft > 4);
+    setCanNext(el.scrollLeft + el.clientWidth < el.scrollWidth - 4);
+  }, []);
+
+  React.useEffect((): (() => void) | void => {
+    updateEdges();
+    if (typeof window === 'undefined') {
+      return;
+    }
+    window.addEventListener('resize', updateEdges);
+    return (): void => window.removeEventListener('resize', updateEdges);
+  }, [count, updateEdges]);
+
+  /** Moves the row by one card (direction 1 = forward, -1 = back). */
+  const slide = (direction: number): void => {
+    const el: HTMLDivElement | null = stripRef.current;
+    if (!el) {
+      return;
+    }
+    const first: HTMLElement | null = el.firstElementChild as HTMLElement | null;
+    const step: number = first ? first.offsetWidth + 16 : el.clientWidth * 0.8;
+    el.scrollBy({ left: direction * step, behavior: reducedMotion ? 'auto' : 'smooth' });
   };
 
-  // Autoplay is driven by the progress line under the carousel: when it finishes,
-  // the next card slides to the centre. Hovering or focusing freezes it so
-  // nothing moves while someone is reading.
-  const autoplay: boolean = count > 1 && !reducedMotion;
-  const paused: boolean = hovered || focused;
+  // Gentle autoplay: slide on every few seconds, wrap back to the start at the end.
+  // Hovering or focusing freezes it so nothing moves while someone is reading.
+  React.useEffect((): (() => void) | undefined => {
+    if (count < 2 || paused || reducedMotion || typeof window === 'undefined') {
+      return undefined;
+    }
+    const timer: number = window.setInterval((): void => {
+      const el: HTMLDivElement | null = stripRef.current;
+      if (!el) {
+        return;
+      }
+      if (el.scrollLeft + el.clientWidth >= el.scrollWidth - 4) {
+        el.scrollTo({ left: 0, behavior: 'smooth' });
+      } else {
+        slide(1);
+      }
+    }, AUTOPLAY_MS);
+    return (): void => window.clearInterval(timer);
+  }, [count, paused, reducedMotion]);
 
   return (
     <section
-      className={styles.section}
+      className={shared.section}
       id="about"
       data-reveal="1"
-      onMouseEnter={(): void => setHovered(true)}
-      onMouseLeave={(): void => setHovered(false)}
-      onFocus={(): void => setFocused(true)}
+      onMouseEnter={(): void => setPaused(true)}
+      onMouseLeave={(): void => setPaused(false)}
+      onFocus={(): void => setPaused(true)}
       onBlur={(e: React.FocusEvent<HTMLElement>): void => {
         if (!e.currentTarget.contains(e.relatedTarget as Node)) {
-          setFocused(false);
+          setPaused(false);
         }
       }}
     >
-      <div className={styles.sectionHeader} id="leadership">
-        <h2 className={styles.sectionTitle}>Meet our leadership</h2>
-        <span className={styles.sectionHint}>The people guiding SML Cosmos</span>
-      </div>
+      <div className={styles.head} id="leadership">
+        <h2 className={styles.title}>
+          <span className={styles.titleTop}>Our</span>
+          <span className={styles.titleSerif}>Leadership</span>
+        </h2>
 
-      <div className={`${styles.lxCarousel} ${paused ? styles.lxPaused : ''}`}>
-        <div
-          className={styles.lxStage}
-          role="group"
-          aria-roledescription="carousel"
-          aria-label="Leadership team"
-          style={{ minHeight: leaders === undefined ? '420px' : undefined }}
-        >
-          {list.map((l: ILeader, i: number): React.ReactElement => {
-            const on: boolean = i === active;
-            const d: number = offsetOf(i, active, count);
-            const abs: number = Math.abs(d);
-            const hidden: boolean = abs > MAX_VISIBLE_OFFSET;
-            const baseIndex: number = i % baseCount;
-            const photoKey: string = `${l.name}-${baseIndex}`;
-            // Only one copy of each person is exposed to screen readers / keyboard.
-            const duplicate: boolean = i >= baseCount;
-            return (
-              <article
-                key={`card-${i}`}
-                className={`${styles.lxCard} ${on ? styles.lxCardOn : ''} ${hidden ? styles.lxCardHidden : ''}`}
-                style={{ '--abs': abs, '--sign': d === 0 ? 0 : (d > 0 ? 1 : -1) } as React.CSSProperties}
-                aria-hidden={hidden || (duplicate && !on)}
-              >
-                <div className={styles.lxPhotoBox}>
-                  {l.photoUrl && !brokenPhotos[photoKey] ? (
-                    <img
-                      className={styles.lxPhoto}
-                      src={l.photoUrl}
-                      alt={on ? l.name : ''}
-                      draggable={false}
-                      onError={(): void => setBrokenPhotos((prev: Record<string, boolean>) => ({ ...prev, [photoKey]: true }))}
-                    />
-                  ) : (
-                    <span className={styles.lxInitials} aria-hidden="true">{getInitialsOf(l.name)}</span>
-                  )}
-
-                  {on && l.linkedinUrl && (
-                    <div className={styles.lxSocial}>
-                      <a className={styles.lxLink} href={l.linkedinUrl} target="_blank" rel="noopener noreferrer" aria-label={`${l.name} on LinkedIn`}>
-                        <Icon iconName="LinkedInLogo" />
-                      </a>
-                    </div>
-                  )}
-
-                  {!on && (
-                    <button
-                      type="button"
-                      className={styles.lxPick}
-                      aria-label={`Show ${l.name}, ${l.role}`}
-                      tabIndex={hidden || duplicate ? -1 : undefined}
-                      onClick={(): void => goTo(i)}
-                    />
-                  )}
-                </div>
-
-                <div className={styles.lxCaption}>
-                  <span className={styles.lxName}>{l.name}</span>
-                  <span className={styles.lxRole}>{l.role || 'SML Cosmos'}</span>
-                </div>
-              </article>
-            );
-          })}
-        </div>
-
-        {baseCount > 1 && (
-          <div className={styles.lxControls}>
-            <div className={styles.lxProgress} aria-hidden="true">
-              <span
-                key={active}
-                className={`${styles.lxFill} ${autoplay ? styles.lxFillRun : styles.lxFillStill}`}
-                style={{ animationDuration: `${LEADER_AUTOPLAY_MS}ms` }}
-                onAnimationEnd={(e: React.AnimationEvent): void => {
-                  if (e.target === e.currentTarget) {
-                    // Endless loop: the row keeps drifting to the right.
-                    goTo(active - 1);
-                  }
-                }}
-              />
-            </div>
-
-            <div className={styles.lxArrows}>
-              <button
-                type="button"
-                className={styles.lxArrow}
-                aria-label="Slide left"
-                onClick={(): void => goTo(active + 1)}
-              >
-                <Icon iconName="ChevronLeft" />
-              </button>
-              <button
-                type="button"
-                className={styles.lxArrow}
-                aria-label="Slide right"
-                onClick={(): void => goTo(active - 1)}
-              >
-                <Icon iconName="ChevronRight" />
-              </button>
-            </div>
-            <span className={styles.lxSrOnly} aria-live="polite">{base[activeBase] ? `${base[activeBase].name}, ${base[activeBase].role}` : ''}</span>
+        {count > 1 && (
+          <div className={styles.arrows}>
+            <button type="button" className={styles.arrow} aria-label="Previous leaders" disabled={!canPrev} onClick={(): void => slide(-1)}>
+              <Icon iconName="ChevronLeft" />
+            </button>
+            <button type="button" className={styles.arrow} aria-label="Next leaders" disabled={!canNext} onClick={(): void => slide(1)}>
+              <Icon iconName="ChevronRight" />
+            </button>
           </div>
         )}
+      </div>
+
+      <div
+        ref={stripRef}
+        className={styles.strip}
+        role="group"
+        aria-roledescription="carousel"
+        aria-label="Leadership team"
+        style={{ minHeight: leaders === undefined ? '360px' : undefined }}
+        onScroll={updateEdges}
+      >
+        {list.map((l: ILeader, i: number): React.ReactElement => {
+          const photoKey: string = `${l.name}-${i}`;
+          return (
+            <article key={photoKey} className={styles.card}>
+              {l.photoUrl && !brokenPhotos[photoKey] ? (
+                <img
+                  className={styles.photo}
+                  src={l.photoUrl}
+                  alt={l.name}
+                  draggable={false}
+                  onError={(): void => setBrokenPhotos((prev: Record<string, boolean>) => ({ ...prev, [photoKey]: true }))}
+                />
+              ) : (
+                <div className={styles.fallback}>
+                  <span className={styles.initials} aria-hidden="true">{getInitialsOf(l.name)}</span>
+                </div>
+              )}
+
+              <div className={styles.label}>
+                <div className={styles.labelText}>
+                  <span className={styles.name}>{l.name}</span>
+                  <span className={styles.role}>{l.role || 'SML Cosmos'}</span>
+                </div>
+                {l.linkedinUrl && (
+                  <a
+                    className={styles.linkedin}
+                    href={l.linkedinUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    aria-label={`${l.name} on LinkedIn`}
+                  >
+                    <Icon iconName="LinkedInLogo" />
+                  </a>
+                )}
+              </div>
+            </article>
+          );
+        })}
       </div>
     </section>
   );

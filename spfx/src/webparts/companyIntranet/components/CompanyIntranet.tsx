@@ -55,6 +55,7 @@ interface ICompanyIntranetState {
   /** Only filled when the page address has ?heroDebug=1 */
   heroDebug?: string;
   isVideoPlaying: boolean;
+  isOrgChartOpen: boolean;
 }
 
 /** Default shortcut tiles — used when no JSON override and no list rows exist. */
@@ -66,6 +67,105 @@ const DEFAULT_QUICK_LINKS: IQuickLink[] = [
   { label: 'Documents', url: '/Shared Documents', icon: 'FolderOpen' },
   { label: 'Fleet', url: '/Lists/QuickLinks', icon: 'DeliveryTruck' }
 ];
+
+/** Org chart picture: upload it to the "Brand" folder in Site Assets (siteAssets/Brand). Change the name here if yours differs. */
+const ORG_CHART_FILE_NAME = 'org-chart';
+const ORG_CHART_EXTENSIONS: string[] = ['png', 'jpg', 'jpeg', 'webp'];
+
+/** Works out what a hero link is from its text, so it keeps the right icon and behaviour whatever order the links are typed in. */
+function heroLinkKind(link: IQuickLink): string {
+  const t: string = (link.label || '').toLowerCase();
+  if (t.indexOf('org') !== -1) { return 'OrgChart'; }
+  if (t.indexOf('linkedin') !== -1) { return 'LinkedIn'; }
+  if (t.indexOf('youtube') !== -1) { return 'YouTube'; }
+  if (t.indexOf('instagram') !== -1) { return 'Instagram'; }
+  if (t.indexOf('facebook') !== -1) { return 'Facebook'; }
+  if (t.indexOf('twitter') !== -1 || t === 'x') { return 'Twitter'; }
+  if (t.indexOf('help') !== -1) { return 'Helpdesk'; }
+  if (t.indexOf('website') !== -1 || t.indexOf('.com') !== -1 || t.indexOf('.in') !== -1) { return 'Website'; }
+  return link.icon || 'Link';
+}
+
+/** Brand logos for the hero links (Fluent's icon font has no logos for most of these). */
+function BrandIcon({ name }: { name: string }): React.ReactElement | undefined {
+  const common = { width: 20, height: 20, viewBox: '0 0 24 24', fill: 'currentColor', 'aria-hidden': true, focusable: false } as const;
+  switch (name) {
+    case 'LinkedIn':
+      return <svg {...common}><path d="M20.45 20.45h-3.56v-5.57c0-1.33-.03-3.04-1.85-3.04-1.86 0-2.14 1.45-2.14 2.94v5.67H9.34V9h3.41v1.56h.05c.48-.9 1.64-1.85 3.37-1.85 3.6 0 4.27 2.37 4.27 5.45v6.29zM5.34 7.43a2.06 2.06 0 1 1 0-4.12 2.06 2.06 0 0 1 0 4.12zM7.12 20.45H3.56V9h3.56v11.45zM22.22 0H1.77C.79 0 0 .77 0 1.73v20.54C0 23.23.79 24 1.77 24h20.45c.98 0 1.78-.77 1.78-1.73V1.73C24 .77 23.2 0 22.22 0z" /></svg>;
+    case 'YouTube':
+      return <svg {...common}><path d="M23.5 6.2a3 3 0 0 0-2.1-2.1C19.5 3.6 12 3.6 12 3.6s-7.5 0-9.4.5A3 3 0 0 0 .5 6.2C0 8.1 0 12 0 12s0 3.9.5 5.8a3 3 0 0 0 2.1 2.1c1.9.5 9.4.5 9.4.5s7.5 0 9.4-.5a3 3 0 0 0 2.1-2.1c.5-1.9.5-5.8.5-5.8s0-3.9-.5-5.8zM9.6 15.6V8.4l6.2 3.6-6.2 3.6z" /></svg>;
+    case 'Twitter':
+      return <svg {...common}><path d="M18.9 1.15h3.68l-8.04 9.19L24 22.85h-7.4l-5.8-7.58-6.63 7.58H.49l8.6-9.83L0 1.15h7.6l5.24 6.93 6.06-6.93zm-1.29 19.5h2.04L6.48 3.24H4.3l13.31 17.41z" /></svg>;
+    case 'Facebook':
+      return <svg {...common}><path d="M24 12.07C24 5.4 18.63 0 12 0S0 5.4 0 12.07C0 18.1 4.39 23.1 10.13 24v-8.44H7.08v-3.49h3.05V9.41c0-3.02 1.79-4.7 4.53-4.7 1.31 0 2.68.24 2.68.24v2.97h-1.5c-1.5 0-1.96.93-1.96 1.89v2.26h3.33l-.53 3.49h-2.8V24C19.61 23.1 24 18.1 24 12.07z" /></svg>;
+    case 'Instagram':
+      return <svg {...common}><path d="M12 2.16c3.2 0 3.58.01 4.85.07 3.25.15 4.77 1.69 4.92 4.92.06 1.27.07 1.65.07 4.85s-.01 3.58-.07 4.85c-.15 3.23-1.66 4.77-4.92 4.92-1.27.06-1.64.07-4.85.07s-3.58-.01-4.85-.07c-3.26-.15-4.77-1.7-4.92-4.92-.06-1.27-.07-1.64-.07-4.85s.01-3.58.07-4.85C2.38 3.92 3.9 2.38 7.15 2.23 8.42 2.17 8.8 2.16 12 2.16zM12 0C8.74 0 8.33.01 7.05.07 2.7.27.27 2.69.07 7.05.01 8.33 0 8.74 0 12s.01 3.67.07 4.95c.2 4.36 2.62 6.78 6.98 6.98C8.33 23.99 8.74 24 12 24s3.67-.01 4.95-.07c4.35-.2 6.78-2.62 6.98-6.98.06-1.28.07-1.69.07-4.95s-.01-3.67-.07-4.95c-.2-4.35-2.62-6.78-6.98-6.98C15.67.01 15.26 0 12 0zm0 5.84a6.16 6.16 0 1 0 0 12.32 6.16 6.16 0 0 0 0-12.32zM12 16a4 4 0 1 1 0-8 4 4 0 0 1 0 8zm6.4-11.85a1.44 1.44 0 1 0 0 2.88 1.44 1.44 0 0 0 0-2.88z" /></svg>;
+    default:
+      return undefined;
+  }
+}
+
+/** Footer picture: upload a wide crane photo to the "Brand" folder in Site Assets (siteAssets/Brand). Tries .jpg, .png, .jpeg and .webp. */
+const FOOTER_IMAGE_FILE_NAME = 'footer-crane';
+const FOOTER_IMAGE_EXTENSIONS: string[] = ['jpg', 'png', 'jpeg', 'webp'];
+
+/** The crane picture behind the footer. If no file is found the layer is simply left out and the dark footer still looks right. */
+function FooterCrane({ baseUrl }: { baseUrl: string }): React.ReactElement {
+  const [attempt, setAttempt] = React.useState<number>(0);
+  if (attempt >= FOOTER_IMAGE_EXTENSIONS.length) {
+    return <></>;
+  }
+  return (
+    <img
+      className={styles.footerImage}
+      src={`${baseUrl}.${FOOTER_IMAGE_EXTENSIONS[attempt]}`}
+      alt=""
+      aria-hidden="true"
+      draggable={false}
+      onError={(): void => setAttempt((a: number): number => a + 1)}
+    />
+  );
+}
+
+/** Full-screen viewer for the org chart picture. Tries .png, .jpg, .jpeg and .webp in turn. */
+function OrgChartModal({ baseUrl, onClose }: { baseUrl: string; onClose: () => void }): React.ReactElement {
+  const [attempt, setAttempt] = React.useState<number>(0);
+  const failed: boolean = attempt >= ORG_CHART_EXTENSIONS.length;
+  const src: string = `${baseUrl}.${ORG_CHART_EXTENSIONS[Math.min(attempt, ORG_CHART_EXTENSIONS.length - 1)]}`;
+
+  React.useEffect((): (() => void) => {
+    const onKey = (e: KeyboardEvent): void => {
+      if (e.key === 'Escape') {
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return (): void => window.removeEventListener('keydown', onKey);
+  }, [onClose]);
+
+  return (
+    <div className={styles.orgModal} role="dialog" aria-modal="true" aria-label="Org chart" onClick={onClose}>
+      <button type="button" className={styles.orgModalClose} aria-label="Close org chart" onClick={onClose}>
+        <Icon iconName="Cancel" />
+      </button>
+      <div className={styles.orgModalBody} onClick={(e: React.MouseEvent): void => e.stopPropagation()}>
+        {failed ? (
+          <p className={styles.orgModalMissing}>
+            The org chart picture was not found. Upload it to Site Assets &gt; siteAssets &gt; Brand and name it
+            {` "${ORG_CHART_FILE_NAME}.png"`}.
+          </p>
+        ) : (
+          <img
+            className={styles.orgModalImg}
+            src={src}
+            alt="Organisation chart"
+            onError={(): void => setAttempt((a: number): number => a + 1)}
+          />
+        )}
+      </div>
+    </div>
+  );
+}
 
 /** List read with no property-pane override — staff manage these in SharePoint. */
 const QUICK_LINKS_LIST_TITLE = 'Quick Links';
@@ -412,7 +512,8 @@ export default class CompanyIntranet extends React.Component<ICompanyIntranetPro
       calendarError: undefined,
       heroImages: [],
       heroIndex: 0,
-      isVideoPlaying: false
+      isVideoPlaying: false,
+      isOrgChartOpen: false
     };
   }
 
@@ -1197,31 +1298,6 @@ export default class CompanyIntranet extends React.Component<ICompanyIntranetPro
   // Derived data
   // ------------------------------------------------------------------
 
-  private _getQuickLinks(): IQuickLink[] {
-    const raw: string = this.props.quickLinksJson;
-
-    if (raw) {
-      try {
-        const parsed: IQuickLink[] = JSON.parse(raw);
-        if (Array.isArray(parsed)) {
-          const validLinks: IQuickLink[] = parsed.filter((link: IQuickLink): boolean =>
-            !!link && typeof link.label === 'string' && typeof link.url === 'string');
-          if (validLinks.length > 0) {
-            return validLinks;
-          }
-        }
-      } catch {
-        // Fall through to list/defaults.
-      }
-    }
-
-    if (this.state.quickLinks.length > 0) {
-      return this.state.quickLinks;
-    }
-
-    return DEFAULT_QUICK_LINKS;
-  }
-
   private _getUpcomingEvents(): IIntranetEvent[] {
     const source: 'calendar' | 'company' | 'both' = this.props.eventSource;
     const merged: IIntranetEvent[] = [];
@@ -1382,7 +1458,11 @@ export default class CompanyIntranet extends React.Component<ICompanyIntranetPro
       itContact
     } = this.props;
 
-    const quickLinks: IQuickLink[] = this._getQuickLinks();
+    const SOCIAL_KINDS: string[] = ['Website', 'LinkedIn', 'YouTube', 'Twitter', 'Facebook', 'Instagram'];
+    const socialLinks: Array<{ link: IQuickLink; kind: string }> = heroLinks
+      .map((link: IQuickLink): { link: IQuickLink; kind: string } => ({ link, kind: heroLinkKind(link) }))
+      .filter((entry: { link: IQuickLink; kind: string }): boolean =>
+        SOCIAL_KINDS.indexOf(entry.kind) !== -1 && this._safeUrl(entry.link.url) !== '#');
     const upcomingEvents: IIntranetEvent[] = this._getUpcomingEvents();
     const youtubeId: string | undefined = this._getYouTubeId(youtubeUrl);
     const videoFile: string = videoUrl && this._safeUrl(videoUrl) !== '#' ? this._safeUrl(videoUrl) : '';
@@ -1403,7 +1483,8 @@ export default class CompanyIntranet extends React.Component<ICompanyIntranetPro
       isStatsLoading,
       heroImages,
       heroIndex,
-      isVideoPlaying
+      isVideoPlaying,
+      isOrgChartOpen
     } = this.state;
 
     const isEventsLoading: boolean = isCompanyLoading || isCalendarLoading;
@@ -1489,14 +1570,43 @@ export default class CompanyIntranet extends React.Component<ICompanyIntranetPro
 
             <div className={styles.heroPanel}>
               <ul className={styles.heroLinks} aria-label="Quick links">
-                {heroLinks.slice(0, 8).map((link: IQuickLink): React.ReactElement => (
-                  <li key={link.label}>
-                    <a className={styles.heroLink} href={this._safeUrl(link.url)}>
-                      <Icon iconName={link.icon || 'Link'} />
-                      {link.label}
-                    </a>
-                  </li>
-                ))}
+                {heroLinks.slice(0, 8).map((link: IQuickLink): React.ReactElement => {
+                  const kind: string = heroLinkKind(link);
+                  const brand: React.ReactElement | undefined = BrandIcon({ name: kind });
+                  const fluentIcon: string = kind === 'OrgChart' ? 'Org' : kind === 'Helpdesk' ? 'Headset' : kind === 'Website' ? 'Globe' : kind;
+                  const iconEl: React.ReactElement = brand
+                    ? <span className={styles.heroLinkIcon} aria-hidden="true">{brand}</span>
+                    : <Icon iconName={fluentIcon} />;
+                  if (kind === 'OrgChart') {
+                    return (
+                      <li key={link.label}>
+                        <button
+                          type="button"
+                          className={`${styles.heroLink} ${styles.heroLinkButton}`}
+                          onClick={(): void => this.setState({ isOrgChartOpen: true })}
+                        >
+                          {iconEl}
+                          {link.label}
+                        </button>
+                      </li>
+                    );
+                  }
+                  const url: string = this._safeUrl(link.url);
+                  const external: boolean = /^https?:\/\//i.test(url);
+                  return (
+                    <li key={link.label}>
+                      <a
+                        className={styles.heroLink}
+                        href={url}
+                        target={external ? '_blank' : undefined}
+                        rel={external ? 'noopener noreferrer' : undefined}
+                      >
+                        {iconEl}
+                        {link.label}
+                      </a>
+                    </li>
+                  );
+                })}
               </ul>
 
               <div className={styles.heroVideo}>
@@ -1590,6 +1700,13 @@ export default class CompanyIntranet extends React.Component<ICompanyIntranetPro
             </div>
           </div>
         </header>
+
+        {isOrgChartOpen && (
+          <OrgChartModal
+            baseUrl={`${(this.props.context.pageContext.web.serverRelativeUrl || '').replace(/\/+$/, '')}/SiteAssets/siteAssets/Brand/${ORG_CHART_FILE_NAME}`}
+            onClose={(): void => this.setState({ isOrgChartOpen: false })}
+          />
+        )}
 
         <AppCarousel />
 
@@ -1731,51 +1848,77 @@ export default class CompanyIntranet extends React.Component<ICompanyIntranetPro
         )}
 
         <footer className={styles.footer} data-reveal="1">
-          <div className={styles.footerTop}>
-            <div className={styles.footerBrand}>
-              {logoUrl ? (
-                <img className={styles.navLogoImg} src={this._safeUrl(logoUrl)} alt="" />
-              ) : (
-                <BrandLogo className={styles.navLogo} />
-              )}
-              <div className={styles.footerBrandText}>
-                <span className={styles.footerBrandName}>{(title)}</span>
-                <span className={styles.footerBrandTag}>{(subtitle)}</span>
+          <FooterCrane
+            baseUrl={`${(this.props.context.pageContext.web.serverRelativeUrl || '').replace(/\/+$/, '')}/SiteAssets/siteAssets/Brand/${FOOTER_IMAGE_FILE_NAME}`}
+          />
+          <div className={styles.footerFade} aria-hidden="true" />
+
+          <div className={styles.footerInner}>
+            <div className={styles.footerTop}>
+              <div className={styles.footerBrandCol}>
+                <div className={styles.footerBrand}>
+                  {logoUrl ? (
+                    <span className={styles.footerLogoChip}>
+                      <img className={styles.footerLogoImg} src={this._safeUrl(logoUrl)} alt="" />
+                    </span>
+                  ) : (
+                    <BrandLogo className={styles.navLogo} />
+                  )}
+                  <div className={styles.footerBrandText}>
+                    <span className={styles.footerBrandName}>{(title)}</span>
+                    <span className={styles.footerBrandTag}>{(subtitle)}</span>
+                  </div>
+                </div>
+
+                {(hrContact || itContact) && (
+                  <div className={styles.footerContacts}>
+                    {hrContact && (
+                      <span className={styles.footerContact}>
+                        <Icon iconName="Mail" />
+                        {(hrContact)}
+                      </span>
+                    )}
+                    {itContact && (
+                      <span className={styles.footerContact}>
+                        <Icon iconName="Phone" />
+                        {(itContact)}
+                      </span>
+                    )}
+                  </div>
+                )}
               </div>
+
+              {socialLinks.length > 0 && (
+                <div className={styles.footerCol}>
+                  <h3 className={styles.footerHeading}>Follow us</h3>
+                  <div className={styles.footerSocials}>
+                    {socialLinks.map((entry: { link: IQuickLink; kind: string }): React.ReactElement => {
+                      const brand: React.ReactElement | undefined = BrandIcon({ name: entry.kind });
+                      return (
+                        <a
+                          key={entry.kind}
+                          className={styles.footerSocial}
+                          href={this._safeUrl(entry.link.url)}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          aria-label={entry.link.label}
+                          title={entry.link.label}
+                        >
+                          {brand || <Icon iconName="Globe" />}
+                        </a>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
             </div>
 
-            {(hrContact || itContact) && (
-              <div className={styles.footerContacts}>
-                {hrContact && (
-                  <span className={styles.footerContact}>
-                    <Icon iconName="Mail" />
-                    {(hrContact)}
-                  </span>
-                )}
-                {itContact && (
-                  <span className={styles.footerContact}>
-                    <Icon iconName="Phone" />
-                    {(itContact)}
-                  </span>
-                )}
-              </div>
-            )}
+            <div className={styles.footerBottom}>
+              <span>© {new Date().getFullYear()} {(title)}</span>
+              <span>{(environmentMessage)}</span>
+            </div>
 
-            <nav className={styles.footerLinks} aria-label="Footer links">
-              {quickLinks.slice(0, 5).map((link: IQuickLink): React.ReactElement => (
-                <a key={`${link.label}-${link.url}`} className={styles.footerLink} href={this._safeUrl(link.url)}>
-                  {(link.label)}
-                </a>
-              ))}
-            </nav>
           </div>
-
-          <div className={styles.footerBottom}>
-            <span>© {new Date().getFullYear()} {(title)}</span>
-            <span>{(environmentMessage)}</span>
-          </div>
-
-          <div className={styles.watermark} aria-hidden="true">SML COSMOS</div>
         </footer>
       </section>
     );
