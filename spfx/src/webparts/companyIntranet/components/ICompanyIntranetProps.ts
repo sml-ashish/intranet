@@ -22,6 +22,7 @@ export interface ICompanyIntranetProps {
   clientLogosListTitle: string;
   leadersListTitle: string;
   celebrationsListTitle: string;
+  recognitionListTitle: string;
   ctaHeading: string;
   ctaText: string;
   ctaButtonText: string;

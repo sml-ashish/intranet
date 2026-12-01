@@ -1,4 +1,5 @@
 import * as React from 'react';
+import shared from './CompanyIntranet.module.scss';
 import styles from './BentoSection.module.scss';
 import type { ICompanyIntranetProps } from './ICompanyIntranetProps';
 import { asString, pickValue, toDirectImageUrl } from './ListHelpers';
@@ -8,58 +9,34 @@ import { Icon } from '@fluentui/react/lib/Icon';
 const MS_PER_DAY = 86400000;
 const LOOK_AHEAD_DAYS = 30;
 const NEW_JOINER_DAYS = 90;
+const MAX_SLIDES = 10;
 
 type IRow = Record<string, unknown>;
+type Accent = 'red' | 'green' | 'gold';
 
-interface IPerson {
+/** One card in a looping tile. */
+interface ISlide {
   key: string;
-  name: string;
-  detail: string;
+  chip: string;
+  title: string;
+  sub: string;
+  foot?: string;
   photoUrl?: string;
   email?: string;
-  date: Date;
-  daysAway: number;
-  years?: number;
-  kind: 'birthday' | 'anniversary';
-}
-
-interface IJoiner {
-  key: string;
-  name: string;
-  detail: string;
-  photoUrl?: string;
-  joined: Date;
-}
-
-interface IRecognition {
-  key: string;
-  name: string;
-  reason: string;
-  photoUrl?: string;
-  date?: Date;
-}
-
-interface IDocument {
-  key: string;
-  name: string;
-  url: string;
-  ext: string;
-  modified?: Date;
+  mailSubject?: string;
+  accent: Accent;
 }
 
 interface IBentoData {
-  birthdays: IPerson[];
-  anniversaries: IPerson[];
-  joiners: IJoiner[];
-  recognition: IRecognition[];
-  documents: IDocument[];
+  celebrations: ISlide[];
+  joiners: ISlide[];
+  recognition: ISlide[];
 }
 
 interface IBentoSectionProps {
   context: ICompanyIntranetProps['context'];
   celebrationsListTitle: string;
   recognitionListTitle: string;
-  documentsListTitle: string;
   isPreview: boolean;
 }
 
@@ -70,7 +47,11 @@ function parseDay(value: string): Date | undefined {
     return new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
   }
   const t: number = Date.parse(value || '');
-  return isNaN(t) ? undefined : new Date(new Date(t).getFullYear(), new Date(t).getMonth(), new Date(t).getDate());
+  if (isNaN(t)) {
+    return undefined;
+  }
+  const d: Date = new Date(t);
+  return new Date(d.getFullYear(), d.getMonth(), d.getDate());
 }
 
 function initialsOf(name: string): string {
@@ -81,7 +62,7 @@ function shortDate(d: Date): string {
   return d.toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
 }
 
-function nextOccurrence(day: Date, today: Date): { date: Date; daysAway: number; year: number } {
+function nextOccurrence(day: Date, today: Date): { daysAway: number; year: number; date: Date } {
   let year: number = today.getFullYear();
   let date: Date = new Date(year, day.getMonth(), day.getDate());
   if (date.getTime() < today.getTime()) {
@@ -91,7 +72,28 @@ function nextOccurrence(day: Date, today: Date): { date: Date; daysAway: number;
   return { date, year, daysAway: Math.round((date.getTime() - today.getTime()) / MS_PER_DAY) };
 }
 
-function getJson(context: ICompanyIntranetProps['context'], url: string): Promise<IRow[]> {
+function whenText(daysAway: number, date: Date): string {
+  if (daysAway === 0) { return 'today'; }
+  if (daysAway === 1) { return 'tomorrow'; }
+  return `on ${shortDate(date)}`;
+}
+
+/** Sharing links become direct image links; spaces and brackets are encoded once. */
+function imageUrl(raw: string): string | undefined {
+  if (!raw) {
+    return undefined;
+  }
+  const direct: string = toDirectImageUrl(raw);
+  try {
+    return encodeURI(decodeURI(direct));
+  } catch {
+    return direct;
+  }
+}
+
+function getRows(context: ICompanyIntranetProps['context'], listTitle: string, query: string): Promise<IRow[]> {
+  const url: string =
+    `${context.pageContext.web.absoluteUrl}/_api/web/lists/getbytitle('${encodeURIComponent(listTitle)}')/items${query}`;
   return context.spHttpClient.get(url, SPHttpClient.configurations.v1)
     .then((response: SPHttpClientResponse) => {
       if (!response.ok) {
@@ -102,53 +104,167 @@ function getJson(context: ICompanyIntranetProps['context'], url: string): Promis
     .then((data: { value: IRow[] }): IRow[] => data.value || []);
 }
 
-function listUrl(context: ICompanyIntranetProps['context'], title: string, query: string): string {
-  return `${context.pageContext.web.absoluteUrl}/_api/web/lists/getbytitle('${encodeURIComponent(title)}')/items${query}`;
-}
-
 function demoData(today: Date): IBentoData {
-  const inDays = (n: number): Date => new Date(today.getFullYear(), today.getMonth(), today.getDate() + n);
+  const day = (n: number): Date => new Date(today.getFullYear(), today.getMonth(), today.getDate() + n);
   return {
-    birthdays: [
-      { key: 'b1', name: 'Asha Verma', detail: 'Operations', date: inDays(2), daysAway: 2, kind: 'birthday' },
-      { key: 'b2', name: 'Rahul Nair', detail: 'Projects', date: inDays(9), daysAway: 9, kind: 'birthday' }
-    ],
-    anniversaries: [
-      { key: 'a1', name: 'Meera Shah', detail: 'Finance', date: inDays(5), daysAway: 5, years: 5, kind: 'anniversary' }
+    celebrations: [
+      { key: 'c1', chip: 'Birthday tomorrow', title: 'Asha Verma', sub: 'Operations', accent: 'red' },
+      { key: 'c2', chip: '5 years with us · on ' + shortDate(day(5)), title: 'Meera Shah', sub: 'Finance', accent: 'green' }
     ],
     joiners: [
-      { key: 'j1', name: 'Karan Patel', detail: 'Safety & Compliance', joined: inDays(-6) },
-      { key: 'j2', name: 'Neha Iyer', detail: 'People & Culture', joined: inDays(-14) }
+      { key: 'j1', chip: 'Welcome aboard', title: 'Karan Patel', sub: 'Safety & Compliance', foot: 'Joined ' + shortDate(day(-6)), accent: 'green' },
+      { key: 'j2', chip: 'Welcome aboard', title: 'Neha Iyer', sub: 'People & Culture', foot: 'Joined ' + shortDate(day(-14)), accent: 'green' }
     ],
     recognition: [
-      { key: 'r1', name: 'Site Team Alpha', reason: 'Zero-incident month on the Pune project', date: inDays(-3) }
-    ],
-    documents: [
-      { key: 'd1', name: 'Safety Handbook.pdf', url: '#', ext: 'pdf', modified: inDays(-1) },
-      { key: 'd2', name: 'Leave Policy.docx', url: '#', ext: 'docx', modified: inDays(-4) }
+      { key: 'r1', chip: 'Team Award', title: 'Site Team Alpha', sub: 'Zero-incident month on the Pune project', foot: shortDate(day(-3)), accent: 'gold' },
+      { key: 'r2', chip: 'Spot Award', title: 'Ravi Menon', sub: 'Quick thinking during a critical lift', foot: shortDate(day(-9)), accent: 'gold' }
     ]
   };
 }
 
-function iconForExt(ext: string): string {
-  const e: string = ext.toLowerCase();
-  if (e === 'pdf') { return 'PDF'; }
-  if (e === 'doc' || e === 'docx') { return 'WordDocument'; }
-  if (e === 'xls' || e === 'xlsx' || e === 'csv') { return 'ExcelDocument'; }
-  if (e === 'ppt' || e === 'pptx') { return 'PowerPointDocument'; }
-  return 'Page';
+interface ILoopTileProps {
+  className: string;
+  icon: string;
+  label: string;
+  slides: ISlide[];
+  emptyText: string;
+  intervalMs: number;
 }
 
-export function BentoSection(props: IBentoSectionProps): React.ReactElement {
-  const { context, celebrationsListTitle, recognitionListTitle, documentsListTitle, isPreview } = props;
-  const [data, setData] = React.useState<IBentoData | undefined>(undefined);
+/** A bento tile that cycles through its slides forever (wraps from last back to first). */
+function LoopTile({ className, icon, label, slides, emptyText, intervalMs }: ILoopTileProps): React.ReactElement {
+  const [active, setActive] = React.useState<number>(0);
+  const [paused, setPaused] = React.useState<boolean>(false);
+  const [reduced, setReduced] = React.useState<boolean>(false);
   const [broken, setBroken] = React.useState<Record<string, boolean>>({});
+  const count: number = slides.length;
+
+  React.useEffect((): (() => void) | undefined => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
+      return undefined;
+    }
+    const query: MediaQueryList = window.matchMedia('(prefers-reduced-motion: reduce)');
+    setReduced(query.matches);
+    const onChange = (e: MediaQueryListEvent): void => setReduced(e.matches);
+    if (query.addEventListener) {
+      query.addEventListener('change', onChange);
+      return (): void => query.removeEventListener('change', onChange);
+    }
+    return undefined;
+  }, []);
+
+  // Endless loop: after the last slide the timer wraps back to the first.
+  React.useEffect((): (() => void) | undefined => {
+    if (count < 2 || paused || reduced) {
+      return undefined;
+    }
+    const timer: number = window.setTimeout((): void => {
+      setActive((a: number): number => (a + 1) % count);
+    }, intervalMs);
+    return (): void => window.clearTimeout(timer);
+  }, [active, count, paused, reduced, intervalMs]);
+
+  React.useEffect((): void => {
+    if (active >= count && count > 0) {
+      setActive(0);
+    }
+  }, [count, active]);
+
+  return (
+    <article
+      className={`${styles.tile} ${className}`}
+      aria-roledescription="carousel"
+      aria-label={label}
+      onMouseEnter={(): void => setPaused(true)}
+      onMouseLeave={(): void => setPaused(false)}
+      onFocus={(): void => setPaused(true)}
+      onBlur={(e: React.FocusEvent<HTMLElement>): void => {
+        if (!e.currentTarget.contains(e.relatedTarget as Node)) {
+          setPaused(false);
+        }
+      }}
+    >
+      <div className={styles.tileLabel}>
+        <Icon iconName={icon} />
+        {label}
+      </div>
+
+      {count === 0 && (
+        <div className={styles.emptyTile}>
+          <span className={styles.emptyIcon} aria-hidden="true"><Icon iconName={icon} /></span>
+          <p>{emptyText}</p>
+        </div>
+      )}
+
+      {slides.map((s: ISlide, i: number): React.ReactElement => {
+        const on: boolean = i === active;
+        const showPhoto: boolean = !!s.photoUrl && !broken[s.key];
+        return (
+          <div
+            key={s.key}
+            className={`${styles.slide} ${on ? styles.slideOn : ''} ${s.accent === 'green' ? styles.accentGreen : s.accent === 'gold' ? styles.accentGold : ''}`}
+            aria-hidden={!on}
+          >
+            {showPhoto ? (
+              <img
+                className={styles.cover}
+                src={s.photoUrl}
+                alt={on ? s.title : ''}
+                draggable={false}
+                onError={(): void => setBroken((p: Record<string, boolean>) => ({ ...p, [s.key]: true }))}
+              />
+            ) : (
+              <div className={styles.fallback}>
+                <span className={styles.initials} aria-hidden="true">{initialsOf(s.title)}</span>
+              </div>
+            )}
+            <div className={styles.shade} />
+            <div className={styles.caption}>
+              <span className={styles.chip}>{s.chip}</span>
+              <h3 className={styles.slideTitle}>{s.title}</h3>
+              {s.sub && <p className={styles.slideSub}>{s.sub}</p>}
+              {s.foot && <p className={styles.slideFoot}>{s.foot}</p>}
+              {s.email && (
+                <a
+                  className={styles.wish}
+                  href={`mailto:${s.email}?subject=${encodeURIComponent(s.mailSubject || 'Congratulations!')}`}
+                  tabIndex={on ? undefined : -1}
+                >
+                  <Icon iconName="Mail" />
+                  Send wishes
+                </a>
+              )}
+            </div>
+          </div>
+        );
+      })}
+
+      {count > 1 && (
+        <div className={styles.dots} role="group" aria-label={`${label} slides`}>
+          {slides.map((s: ISlide, i: number): React.ReactElement => (
+            <button
+              key={s.key}
+              type="button"
+              className={`${styles.dot} ${i === active ? styles.dotOn : ''}`}
+              aria-label={`Show ${s.title}`}
+              aria-current={i === active}
+              onClick={(): void => setActive(i)}
+            />
+          ))}
+        </div>
+      )}
+    </article>
+  );
+}
+
+export function BentoSection({ context, celebrationsListTitle, recognitionListTitle, isPreview }: IBentoSectionProps): React.ReactElement {
+  const [data, setData] = React.useState<IBentoData | undefined>(undefined);
 
   React.useEffect((): (() => void) => {
     let cancelled = false;
     const now: Date = new Date();
     const today: Date = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-    const empty: IBentoData = { birthdays: [], anniversaries: [], joiners: [], recognition: [], documents: [] };
+    const empty: IBentoData = { celebrations: [], joiners: [], recognition: [] };
 
     if (isPreview) {
       setData(demoData(today));
@@ -156,209 +272,178 @@ export function BentoSection(props: IBentoSectionProps): React.ReactElement {
     }
 
     const loadPeople = (): Promise<Partial<IBentoData>> => {
-      if (!celebrationsListTitle) { return Promise.resolve({}); }
-      return getJson(context, listUrl(context, celebrationsListTitle, '?$top=5000'))
+      if (!celebrationsListTitle) {
+        return Promise.resolve({});
+      }
+      return getRows(context, celebrationsListTitle, '?$top=5000')
         .then((rows: IRow[]): Partial<IBentoData> => {
-          const birthdays: IPerson[] = [];
-          const anniversaries: IPerson[] = [];
-          const joiners: IJoiner[] = [];
+          const celebs: Array<{ days: number; slide: ISlide }> = [];
+          const joiners: Array<{ joined: number; slide: ISlide }> = [];
           rows.forEach((row: IRow): void => {
             const name: string = asString(row.Title).trim();
-            if (!name) { return; }
-            const photoRaw: string = asString(pickValue(row, ['PersonPhoto', 'Photo', 'Picture', 'Image']));
-            const photoUrl: string | undefined = photoRaw ? toDirectImageUrl(photoRaw) : undefined;
-            const detail: string = asString(pickValue(row, ['PersonDepartment', 'Department'])).trim();
-            const email: string = asString(pickValue(row, ['PersonEmail', 'Email', 'E_x002d_mail'])).trim();
+            if (!name) {
+              return;
+            }
             const id: string = String(row.Id || row.ID || name);
+            const photoUrl: string | undefined = imageUrl(asString(pickValue(row, ['PersonPhoto', 'Photo', 'Picture', 'Image'])));
+            const dept: string = asString(pickValue(row, ['PersonDepartment', 'Department'])).trim();
+            const email: string = asString(pickValue(row, ['PersonEmail', 'Email', 'E_x002d_mail'])).trim();
             const birth: Date | undefined = parseDay(asString(pickValue(row, ['PersonBirthday', 'Birthday', 'BirthDate', 'DateOfBirth', 'DOB'])));
             const join: Date | undefined = parseDay(asString(pickValue(row, ['PersonJoinDate', 'JoinDate', 'Join_x0020_date', 'Join_x0020_Date', 'DateOfJoining'])));
+
             if (birth) {
               const n = nextOccurrence(birth, today);
               if (n.daysAway <= LOOK_AHEAD_DAYS) {
-                birthdays.push({ key: `b${id}`, name, detail, photoUrl, email, date: n.date, daysAway: n.daysAway, kind: 'birthday' });
+                celebs.push({
+                  days: n.daysAway,
+                  slide: {
+                    key: `b${id}`,
+                    chip: `Birthday ${whenText(n.daysAway, n.date)}`,
+                    title: name,
+                    sub: dept,
+                    photoUrl,
+                    email: email || undefined,
+                    mailSubject: 'Happy birthday!',
+                    accent: 'red'
+                  }
+                });
               }
             }
             if (join) {
-              const sinceJoin: number = Math.round((today.getTime() - join.getTime()) / MS_PER_DAY);
-              if (sinceJoin >= 0 && sinceJoin <= NEW_JOINER_DAYS) {
-                joiners.push({ key: `j${id}`, name, detail, photoUrl, joined: join });
-              }
+              const years: number = nextOccurrence(join, today).year - join.getFullYear();
               const n = nextOccurrence(join, today);
-              const years: number = n.year - join.getFullYear();
               if (years >= 1 && n.daysAway <= LOOK_AHEAD_DAYS) {
-                anniversaries.push({ key: `a${id}`, name, detail, photoUrl, email, date: n.date, daysAway: n.daysAway, years, kind: 'anniversary' });
+                celebs.push({
+                  days: n.daysAway,
+                  slide: {
+                    key: `a${id}`,
+                    chip: `${years} ${years === 1 ? 'year' : 'years'} with us · ${whenText(n.daysAway, n.date)}`,
+                    title: name,
+                    sub: dept,
+                    photoUrl,
+                    email: email || undefined,
+                    mailSubject: 'Happy work anniversary!',
+                    accent: 'green'
+                  }
+                });
+              }
+              const since: number = Math.round((today.getTime() - join.getTime()) / MS_PER_DAY);
+              if (since >= 0 && since <= NEW_JOINER_DAYS) {
+                joiners.push({
+                  joined: join.getTime(),
+                  slide: {
+                    key: `j${id}`,
+                    chip: 'Welcome aboard',
+                    title: name,
+                    sub: dept,
+                    foot: `Joined ${shortDate(join)}`,
+                    photoUrl,
+                    email: email || undefined,
+                    mailSubject: 'Welcome to SML Cosmos!',
+                    accent: 'green'
+                  }
+                });
               }
             }
           });
-          joiners.sort((x: IJoiner, y: IJoiner): number => y.joined.getTime() - x.joined.getTime());
-          return { birthdays, anniversaries, joiners };
+          celebs.sort((x: { days: number }, y: { days: number }): number => x.days - y.days);
+          joiners.sort((x: { joined: number }, y: { joined: number }): number => y.joined - x.joined);
+          return {
+            celebrations: celebs.slice(0, MAX_SLIDES).map((c: { slide: ISlide }): ISlide => c.slide),
+            joiners: joiners.slice(0, MAX_SLIDES).map((j: { slide: ISlide }): ISlide => j.slide)
+          };
         })
         .catch((): Partial<IBentoData> => ({}));
     };
 
     const loadRecognition = (): Promise<Partial<IBentoData>> => {
-      if (!recognitionListTitle) { return Promise.resolve({}); }
-      return getJson(context, listUrl(context, recognitionListTitle, '?$orderby=Id desc&$top=6'))
-        .then((rows: IRow[]): Partial<IBentoData> => ({
-          recognition: rows
-            .map((row: IRow): IRecognition => {
+      if (!recognitionListTitle) {
+        return Promise.resolve({});
+      }
+      return getRows(context, recognitionListTitle, '?$top=200')
+        .then((rows: IRow[]): Partial<IBentoData> => {
+          const items: Array<{ when: number; slide: ISlide }> = rows
+            .map((row: IRow): { when: number; slide: ISlide } | undefined => {
               const title: string = asString(row.Title).trim();
-              const who: string = asString(pickValue(row, ['Recipient', 'Employee', 'Person', 'PersonName', 'EmployeeName', 'Name'])).trim();
-              const photoRaw: string = asString(pickValue(row, ['Photo', 'Picture', 'Image', 'PersonPhoto']));
+              if (!title) {
+                return undefined;
+              }
+              const date: Date | undefined = parseDay(asString(pickValue(row, ['RecognitionDate', 'AwardDate', 'Date'])));
               return {
-                key: `r${String(row.Id || row.ID || title)}`,
-                name: who || title,
-                reason: asString(pickValue(row, ['Reason', 'Message', 'Description', 'Citation', 'Award', 'Category', 'Comments', 'Achievement'])).trim() || (who ? title : ''),
-                photoUrl: photoRaw ? toDirectImageUrl(photoRaw) : undefined,
-                date: parseDay(asString(pickValue(row, ['RecognitionDate', 'AwardDate', 'Date', 'Created'])))
+                when: date ? date.getTime() : 0,
+                slide: {
+                  key: `r${String(row.Id || row.ID || title)}`,
+                  chip: asString(pickValue(row, ['RecognitionType', 'Category', 'Type'])).trim() || 'Recognition',
+                  title,
+                  sub: asString(pickValue(row, ['RecognitionReason', 'Reason', 'Description', 'Message'])).trim(),
+                  foot: date ? shortDate(date) : undefined,
+                  photoUrl: imageUrl(asString(pickValue(row, ['RecognitionPhoto', 'Photo', 'Picture', 'Image']))),
+                  accent: 'gold'
+                }
               };
             })
-            .filter((r: IRecognition): boolean => !!r.name)
-        }))
+            .filter((r: { when: number; slide: ISlide } | undefined): boolean => !!r) as Array<{ when: number; slide: ISlide }>;
+          items.sort((x: { when: number }, y: { when: number }): number => y.when - x.when);
+          return { recognition: items.slice(0, MAX_SLIDES).map((r: { slide: ISlide }): ISlide => r.slide) };
+        })
         .catch((): Partial<IBentoData> => ({}));
     };
 
-    const loadDocuments = (): Promise<Partial<IBentoData>> => {
-      if (!documentsListTitle) { return Promise.resolve({}); }
-      return getJson(
-        context,
-        listUrl(context, documentsListTitle, '?$select=Id,FileLeafRef,FileRef,File_x0020_Type,Modified&$filter=FSObjType eq 0&$orderby=Modified desc&$top=6')
-      )
-        .then((rows: IRow[]): Partial<IBentoData> => ({
-          documents: rows.map((row: IRow): IDocument => ({
-            key: `d${String(row.Id)}`,
-            name: asString(row.FileLeafRef),
-            url: encodeURI(asString(row.FileRef)),
-            ext: asString(row.File_x0020_Type),
-            modified: parseDay(asString(row.Modified))
-          })).filter((d: IDocument): boolean => !!d.name)
-        }))
-        .catch((): Partial<IBentoData> => ({}));
-    };
-
-    Promise.all([loadPeople(), loadRecognition(), loadDocuments()])
+    Promise.all([loadPeople(), loadRecognition()])
       .then((parts: Array<Partial<IBentoData>>): void => {
         if (!cancelled) {
-          setData({ ...empty, ...parts[0], ...parts[1], ...parts[2] });
+          setData({
+            celebrations: parts[0].celebrations || empty.celebrations,
+            joiners: parts[0].joiners || empty.joiners,
+            recognition: parts[1].recognition || empty.recognition
+          });
         }
       })
-      .catch((): void => { if (!cancelled) { setData(empty); } });
+      .catch((): void => {
+        if (!cancelled) {
+          setData(empty);
+        }
+      });
 
     return (): void => { cancelled = true; };
-  }, [context, celebrationsListTitle, recognitionListTitle, documentsListTitle, isPreview]);
+  }, [context, celebrationsListTitle, recognitionListTitle, isPreview]);
 
   if (!data) {
     return <></>;
   }
 
-  const celebrations: IPerson[] = data.birthdays.concat(data.anniversaries)
-    .sort((x: IPerson, y: IPerson): number => x.daysAway - y.daysAway || x.name.localeCompare(y.name))
-    .slice(0, 5);
-
-  const avatar = (key: string, name: string, photoUrl: string | undefined, cls: string): React.ReactElement => (
-    <span className={`${styles.avatar} ${cls}`} aria-hidden="true">
-      {photoUrl && !broken[key] ? (
-        <img src={photoUrl} alt="" onError={(): void => setBroken((p: Record<string, boolean>) => ({ ...p, [key]: true }))} />
-      ) : (
-        initialsOf(name)
-      )}
-    </span>
-  );
-
-  const when = (n: number): string => (n === 0 ? 'Today' : n === 1 ? 'Tomorrow' : `In ${n} days`);
-
   return (
-    <section className={styles.bento} id="highlights" aria-label="Around SML Cosmos">
-      <div className={styles.head}>
-        <h2 className={styles.title}>Around SML Cosmos</h2>
-        <span className={styles.hint}>Celebrations, new joiners, recognition and documents</span>
+    <section className={`${shared.section} ${shared.revealed}`} id="highlights" data-reveal="1">
+      <div className={shared.sectionHeader}>
+        <h2 className={shared.sectionTitle}>Celebrations &amp; recognition</h2>
+        <span className={shared.sectionHint}>Birthdays, new joiners and well-deserved shout-outs</span>
       </div>
 
       <div className={styles.grid}>
-        <article className={`${styles.card} ${styles.cel}`}>
-          <h3 className={styles.cardTitle}><Icon iconName="Cake" /> Celebrations</h3>
-          {celebrations.length === 0 ? (
-            <p className={styles.empty}>No birthdays or work anniversaries in the next {LOOK_AHEAD_DAYS} days.</p>
-          ) : (
-            <ul className={styles.list}>
-              {celebrations.map((c: IPerson): React.ReactElement => (
-                <li key={c.key} className={styles.row}>
-                  {avatar(c.key, c.name, c.photoUrl, c.kind === 'anniversary' ? styles.green : '')}
-                  <div className={styles.text}>
-                    <p className={styles.name}>{c.name}</p>
-                    <p className={styles.meta}>
-                      {c.kind === 'birthday' ? 'Birthday' : `${c.years} ${c.years === 1 ? 'year' : 'years'} with us`}
-                      {c.detail ? ` · ${c.detail}` : ''}
-                    </p>
-                  </div>
-                  <span className={`${styles.pill} ${c.daysAway === 0 ? styles.pillOn : ''}`}>{c.daysAway <= 1 ? when(c.daysAway) : shortDate(c.date)}</span>
-                  {c.email && (
-                    <a className={styles.mail} href={`mailto:${c.email}`} aria-label={`Send ${c.name} a message`}>
-                      <Icon iconName="Mail" />
-                    </a>
-                  )}
-                </li>
-              ))}
-            </ul>
-          )}
-        </article>
-
-        <article className={`${styles.card} ${styles.join}`}>
-          <h3 className={styles.cardTitle}><Icon iconName="AddFriend" /> New joiners</h3>
-          {data.joiners.length === 0 ? (
-            <p className={styles.empty}>No new joiners in the last {NEW_JOINER_DAYS} days.</p>
-          ) : (
-            <ul className={styles.list}>
-              {data.joiners.slice(0, 4).map((j: IJoiner): React.ReactElement => (
-                <li key={j.key} className={styles.row}>
-                  {avatar(j.key, j.name, j.photoUrl, styles.green)}
-                  <div className={styles.text}>
-                    <p className={styles.name}>{j.name}</p>
-                    <p className={styles.meta}>{j.detail ? `${j.detail} · ` : ''}Joined {shortDate(j.joined)}</p>
-                  </div>
-                </li>
-              ))}
-            </ul>
-          )}
-        </article>
-
-        <article className={`${styles.card} ${styles.rec}`}>
-          <h3 className={styles.cardTitle}><Icon iconName="Ribbon" /> Recognition</h3>
-          {data.recognition.length === 0 ? (
-            <p className={styles.empty}>No recognitions to show yet.</p>
-          ) : (
-            <ul className={styles.list}>
-              {data.recognition.slice(0, 3).map((r: IRecognition): React.ReactElement => (
-                <li key={r.key} className={styles.row}>
-                  {avatar(r.key, r.name, r.photoUrl, '')}
-                  <div className={styles.text}>
-                    <p className={styles.name}>{r.name}</p>
-                    {r.reason && <p className={styles.meta}>{r.reason}</p>}
-                  </div>
-                </li>
-              ))}
-            </ul>
-          )}
-        </article>
-
-        <article className={`${styles.card} ${styles.doc}`}>
-          <h3 className={styles.cardTitle}><Icon iconName="FolderOpen" /> Latest documents</h3>
-          {data.documents.length === 0 ? (
-            <p className={styles.empty}>No documents uploaded yet.</p>
-          ) : (
-            <ul className={styles.list}>
-              {data.documents.map((d: IDocument): React.ReactElement => (
-                <li key={d.key} className={styles.row}>
-                  <span className={styles.docIcon} aria-hidden="true"><Icon iconName={iconForExt(d.ext)} /></span>
-                  <div className={styles.text}>
-                    <a className={styles.docLink} href={d.url} target="_blank" rel="noopener noreferrer">{d.name}</a>
-                    {d.modified && <p className={styles.meta}>Updated {shortDate(d.modified)}</p>}
-                  </div>
-                </li>
-              ))}
-            </ul>
-          )}
-        </article>
+        <LoopTile
+          className={styles.cel}
+          icon="Cake"
+          label="Celebrations"
+          slides={data.celebrations}
+          emptyText={`No birthdays or work anniversaries in the next ${LOOK_AHEAD_DAYS} days.`}
+          intervalMs={5000}
+        />
+        <LoopTile
+          className={styles.rec}
+          icon="Ribbon"
+          label="Recognition"
+          slides={data.recognition}
+          emptyText="No recognitions to show yet."
+          intervalMs={6000}
+        />
+        <LoopTile
+          className={styles.join}
+          icon="AddFriend"
+          label="New joiners"
+          slides={data.joiners}
+          emptyText={`No new joiners in the last ${NEW_JOINER_DAYS} days.`}
+          intervalMs={5500}
+        />
       </div>
     </section>
   );

@@ -15,7 +15,7 @@ import type {
 } from './IntranetModels';
 import BrandLogo from './BrandLogo';
 import LeadershipSection from './LeadershipSection';
-import CelebrationsSection from './CelebrationsSection';
+import BentoSection from './BentoSection';
 import {
   MSGraphClientV3,
   SPHttpClient,
@@ -1207,11 +1207,6 @@ export default class CompanyIntranet extends React.Component<ICompanyIntranetPro
     return '#';
   }
 
-  private _formatDate(value: string): string {
-    const date: Date = new Date(value);
-    return isNaN(date.getTime()) ? '' : date.toLocaleDateString();
-  }
-
   private _formatMonth(value: string): string {
     const date: Date = new Date(value);
     return isNaN(date.getTime())
@@ -1269,7 +1264,6 @@ export default class CompanyIntranet extends React.Component<ICompanyIntranetPro
       heroLinks,
       userDisplayName,
       environmentMessage,
-      eventSource,
       ctaHeading,
       ctaText,
       ctaButtonText,
@@ -1291,34 +1285,25 @@ export default class CompanyIntranet extends React.Component<ICompanyIntranetPro
     const heroEvents: IIntranetEvent[] = upcomingEvents.slice(0, 3);
 
     const {
-      news,
       stats,
       departments,
       clientLogos,
-      isNewsLoading,
       isCompanyLoading,
       isCalendarLoading,
       isStatsLoading,
-      newsError,
-      companyError,
-      calendarError,
       heroImages,
       heroIndex,
       isVideoPlaying
     } = this.state;
 
     const isEventsLoading: boolean = isCompanyLoading || isCalendarLoading;
-    const eventsError: string | undefined = eventSource === 'calendar'
-      ? calendarError
-      : (companyError || calendarError);
 
     const stripStats: IStatItem[] = stats;
 
     const showStatsSection: boolean = isStatsLoading || stats.length > 0 || clientLogos.length > 0;
     const navLinks: Array<{ label: string; href: string }> = [
       { label: 'Home', href: '#home' },
-      { label: 'News', href: '#news' },
-      { label: 'Events', href: '#events' },
+      { label: 'Celebrations', href: '#highlights' },
       { label: 'Departments', href: '#departments' }
     ];
 
@@ -1447,7 +1432,7 @@ export default class CompanyIntranet extends React.Component<ICompanyIntranetPro
 
                 {!isEventsLoading && heroEvents.length === 0 && (
                   <p className={styles.heroEventsEmpty}>
-                    {eventsError || 'No upcoming events in the next 30 days.'}
+                    No upcoming events in the next 30 days.
                   </p>
                 )}
 
@@ -1547,219 +1532,16 @@ export default class CompanyIntranet extends React.Component<ICompanyIntranetPro
           </section>
         )}
 
-        <div className={styles.mainGrid}>
-          <section className={`${styles.section} ${styles.eventsSection}`} id="events" data-reveal="1">
-            <div className={styles.sectionHeader}>
-              <h2 className={styles.sectionTitle}>Upcoming events</h2>
-              <span className={styles.sectionHint}>
-                {eventSource === 'calendar'
-                  ? 'From your Outlook calendar'
-                  : eventSource === 'company'
-                    ? 'From the company events list'
-                    : 'Your calendar and company events'}
-              </span>
-            </div>
-
-            {isEventsLoading && (
-              <div className={styles.eventList} aria-hidden="true">
-                {[0, 1, 2].map((index: number): React.ReactElement => (
-                  <div key={index} className={`${styles.eventCard} ${styles.skeletonCard}`}>
-                    <div className={`${styles.skeleton} ${styles.skeletonBadge}`} />
-                    <div className={styles.eventBody}>
-                      <div className={`${styles.skeleton} ${styles.skeletonLineWide}`} />
-                      <div className={`${styles.skeleton} ${styles.skeletonLine}`} />
-                      <div className={`${styles.skeleton} ${styles.skeletonLineShort}`} />
-                    </div>
-                  </div>
-                ))}
-              </div>
-            )}
-
-            {!isEventsLoading && eventsError && (
-              <p className={styles.status}>{(eventsError)}</p>
-            )}
-
-            {!isEventsLoading && !eventsError && upcomingEvents.length === 0 && (
-              <p className={styles.status}>
-                No upcoming events. Add items to the events list, or check your Outlook calendar.
-              </p>
-            )}
-
-            {!isEventsLoading && !eventsError && upcomingEvents.length > 0 && (
-              <div className={styles.eventList}>
-                {upcomingEvents.map((event: IIntranetEvent, index: number): React.ReactElement => {
-                  const registrationUrl: string = this._safeUrl(event.link);
-                  const isCalendar: boolean = event.source === 'calendar';
-
-                  return (
-                    <article
-                      key={event.id}
-                      className={styles.eventCard}
-                      style={{ '--stagger': `${index * 70}ms` } as React.CSSProperties}
-                    >
-                      <div className={styles.eventDateBadge}>
-                        <span className={styles.eventMonth}>{this._formatMonth(event.start)}</span>
-                        <span className={styles.eventDay}>{this._formatDay(event.start)}</span>
-                      </div>
-
-                      <div className={styles.eventBody}>
-                        <div className={styles.eventTopRow}>
-                          <span className={isCalendar ? styles.pillCalendar : styles.pillCompany}>
-                            {isCalendar ? 'My calendar' : 'Company'}
-                          </span>
-                        </div>
-
-                        <h3 className={styles.eventTitle}>{(event.title)}</h3>
-
-                        <div className={styles.eventMeta}>
-                          <span className={styles.eventMetaItem}>
-                            <Icon iconName="Clock" />
-                            {this._formatEventTime(event)}
-                          </span>
-                          {event.location && (
-                            <span className={styles.eventMetaItem}>
-                              <Icon iconName="Location" />
-                              {(event.location)}
-                            </span>
-                          )}
-                        </div>
-
-                        {event.description && (
-                          <p className={styles.eventDescription}>{(event.description)}</p>
-                        )}
-
-                        {registrationUrl !== '#' && (
-                          <a
-                            className={styles.eventLink}
-                            href={registrationUrl}
-                            target="_blank"
-                            rel="noreferrer"
-                          >
-                            {isCalendar ? 'Open invite' : 'Register'}
-                            <Icon iconName="ChevronRight" />
-                          </a>
-                        )}
-                      </div>
-                    </article>
-                  );
-                })}
-              </div>
-            )}
-          </section>
-
-          <section className={`${styles.section} ${styles.videoSection}`} data-reveal="1">
-            <div className={styles.sectionHeader}>
-              <h2 className={styles.sectionTitle}>Featured video</h2>
-              <span className={styles.sectionHint}>From our latest update</span>
-            </div>
-
-            {youtubeId ? (
-              <div className={styles.videoCard}>
-                <div className={styles.videoFrame}>
-                  <iframe
-                    src={`https://www.youtube-nocookie.com/embed/${youtubeId}`}
-                    title={youtubeTitle || 'SML Cosmos featured video'}
-                    allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
-                    allowFullScreen
-                  />
-                </div>
-                {youtubeTitle && (
-                  <div className={styles.videoCaption}>{(youtubeTitle)}</div>
-                )}
-              </div>
-            ) : (
-              <div className={styles.videoPlaceholder}>
-                <span className={styles.videoPlaceholderIcon}>
-                  <Icon iconName="Play" />
-                </span>
-                <p>Add a YouTube link in the web part properties to feature a video here.</p>
-              </div>
-            )}
-          </section>
-        </div>
-
-        <section className={styles.section} id="news" data-reveal="1">
-          <div className={styles.sectionHeader}>
-            <h2 className={styles.sectionTitle}>Company news</h2>
-            <span className={styles.sectionHint}>Announcements and updates</span>
-          </div>
-
-          {isNewsLoading && (
-            <div className={styles.newsGrid} aria-hidden="true">
-              {[0, 1, 2].map((index: number): React.ReactElement => (
-                <div key={index} className={`${styles.newsCard} ${styles.skeletonCard}`}>
-                  <div className={`${styles.skeleton} ${styles.skeletonImage}`} />
-                  <div className={styles.newsBody}>
-                    <div className={`${styles.skeleton} ${styles.skeletonLineWide}`} />
-                    <div className={`${styles.skeleton} ${styles.skeletonLine}`} />
-                    <div className={`${styles.skeleton} ${styles.skeletonLineShort}`} />
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
-
-          {!isNewsLoading && newsError && (
-            <p className={styles.status}>
-              {(newsError)} Add the list or update the list name in the web part properties.
-            </p>
-          )}
-
-          {!isNewsLoading && !newsError && news.length === 0 && (
-            <p className={styles.status}>
-              There is no news yet. Add items to the news list to get started.
-            </p>
-          )}
-
-          {!isNewsLoading && !newsError && news.length > 0 && (
-            <div className={styles.newsGrid}>
-              {news.map((item: INewsItem, index: number): React.ReactElement => {
-                const itemUrl: string = this._safeUrl(item.NewsLink && item.NewsLink.Url);
-                const imageUrl: string = this._safeUrl(item.NewsImage);
-
-                return (
-                  <a
-                    key={item.Id}
-                    className={styles.newsCard}
-                    style={{ '--stagger': `${index * 70}ms` } as React.CSSProperties}
-                    href={itemUrl}
-                  >
-                    <div className={styles.newsMedia}>
-                      {imageUrl !== '#' ? (
-                        <img className={styles.newsImage} src={imageUrl} alt="" />
-                      ) : (
-                        <div className={styles.newsImagePlaceholder}>
-                          {(item.Title ? item.Title.charAt(0) : 'S')}
-                        </div>
-                      )}
-                    </div>
-                    <div className={styles.newsBody}>
-                      <span className={styles.newsDate}>{this._formatDate(item.Modified)}</span>
-                      <h3 className={styles.newsTitle}>{(item.Title)}</h3>
-                      {item.NewsSummary && (
-                        <p className={styles.newsSummary}>{(item.NewsSummary)}</p>
-                      )}
-                      <span className={styles.newsCta}>
-                        Read more
-                        <Icon iconName="ChevronRight" />
-                      </span>
-                    </div>
-                  </a>
-                );
-              })}
-            </div>
-          )}
-        </section>
+        <BentoSection
+          context={this.props.context}
+          celebrationsListTitle={this.props.celebrationsListTitle}
+          recognitionListTitle={this.props.recognitionListTitle}
+          isPreview={this._isPreviewMode()}
+        />
 
         <LeadershipSection
           context={this.props.context}
           listTitle={this.props.leadersListTitle}
-          isPreview={this._isPreviewMode()}
-        />
-
-        <CelebrationsSection
-          context={this.props.context}
-          listTitle={this.props.celebrationsListTitle}
           isPreview={this._isPreviewMode()}
         />
 

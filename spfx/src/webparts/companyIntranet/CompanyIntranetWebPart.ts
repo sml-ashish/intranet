@@ -62,6 +62,7 @@ export interface ICompanyIntranetWebPartProps {
   clientLogosListTitle: string;
   leadersListTitle: string;
   celebrationsListTitle: string;
+  recognitionListTitle: string;
   ctaHeading: string;
   ctaText: string;
   ctaButtonText: string;
@@ -100,6 +101,7 @@ export default class CompanyIntranetWebPart extends BaseClientSideWebPart<ICompa
         clientLogosListTitle: this.properties.clientLogosListTitle || strings.DefaultClientLogosListTitle,
         leadersListTitle: this.properties.leadersListTitle || 'Leadership',
         celebrationsListTitle: this.properties.celebrationsListTitle || 'Celebrations',
+        recognitionListTitle: this.properties.recognitionListTitle || 'Recognition',
         ctaHeading: this.properties.ctaHeading || strings.DefaultCtaHeading,
         ctaText: this.properties.ctaText || strings.DefaultCtaText,
         ctaButtonText: this.properties.ctaButtonText || strings.DefaultCtaButtonText,
@@ -259,7 +261,11 @@ export default class CompanyIntranetWebPart extends BaseClientSideWebPart<ICompa
                 }),
                 PropertyPaneTextField('celebrationsListTitle', {
                   label: 'Celebrations list title',
-                  description: 'List with Title (name), Birthday, Join date, Email, Department and Photo columns. Default: Celebrations'
+                  description: 'List with Title (name), PersonBirthday, PersonJoinDate, PersonEmail, PersonDepartment and PersonPhoto. Birthdays, anniversaries and new joiners all come from this list. Default: Celebrations'
+                }),
+                PropertyPaneTextField('recognitionListTitle', {
+                  label: 'Recognition list title',
+                  description: 'List with Title, RecognitionReason, RecognitionType, RecognitionDate and RecognitionPhoto. Default: Recognition'
                 })
               ]
             },
