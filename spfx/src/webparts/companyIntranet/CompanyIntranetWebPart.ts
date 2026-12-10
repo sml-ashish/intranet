@@ -68,6 +68,20 @@ export interface ICompanyIntranetWebPartProps {
   heroLink7Url: string;
   heroLink8Label: string;
   heroLink8Url: string;
+  motivationQuotes: string;
+  whoWeAreText: string;
+  whoStat1Value: string;
+  whoStat1Label: string;
+  whoStat2Value: string;
+  whoStat2Label: string;
+  whoStat3Value: string;
+  whoStat3Label: string;
+  cricketTournament: string;
+  cricketMatchInfo: string;
+  cricketTeamA: string;
+  cricketTeamB: string;
+  cricketVotesA: string;
+  cricketVotesB: string;
   statsListTitle: string;
   featuredAppsListTitle: string;
   departmentsListTitle: string;
@@ -75,6 +89,7 @@ export interface ICompanyIntranetWebPartProps {
   leadersListTitle: string;
   celebrationsListTitle: string;
   recognitionListTitle: string;
+  policiesListTitle: string;
   ctaHeading: string;
   ctaText: string;
   ctaButtonText: string;
@@ -107,6 +122,17 @@ export default class CompanyIntranetWebPart extends BaseClientSideWebPart<ICompa
         videoSubtitle: this.properties.videoSubtitle || '',
         heroImagesListTitle: this.properties.heroImagesListTitle || 'Hero Images',
         heroLinks: this._getHeroLinks(),
+        motivationQuotes: this.properties.motivationQuotes || '',
+        whoWeAreText: this.properties.whoWeAreText || '',
+        whoStats: this._getWhoStats(),
+        cricket: {
+          tournament: (this.properties.cricketTournament || '').trim() || 'Cricket Corner',
+          matchInfo: (this.properties.cricketMatchInfo || '').trim(),
+          teamA: (this.properties.cricketTeamA || '').trim() || 'Team A',
+          teamB: (this.properties.cricketTeamB || '').trim() || 'Team B',
+          votesA: Math.max(0, parseInt(this.properties.cricketVotesA, 10) || 0),
+          votesB: Math.max(0, parseInt(this.properties.cricketVotesB, 10) || 0)
+        },
         statsListTitle: this.properties.statsListTitle || strings.DefaultStatsListTitle,
         featuredAppsListTitle: this.properties.featuredAppsListTitle || strings.DefaultFeaturedAppsListTitle,
         departmentsListTitle: this.properties.departmentsListTitle || strings.DefaultDepartmentsListTitle,
@@ -114,6 +140,7 @@ export default class CompanyIntranetWebPart extends BaseClientSideWebPart<ICompa
         leadersListTitle: this.properties.leadersListTitle || 'Leadership',
         celebrationsListTitle: this.properties.celebrationsListTitle || 'Celebrations',
         recognitionListTitle: this.properties.recognitionListTitle || 'Recognition',
+        policiesListTitle: this.properties.policiesListTitle || 'HR Policies',
         ctaHeading: freshCta(this.properties.ctaHeading, strings.DefaultCtaHeading),
         ctaText: freshCta(this.properties.ctaText, strings.DefaultCtaText),
         ctaButtonText: freshCta(this.properties.ctaButtonText, strings.DefaultCtaButtonText),
@@ -147,6 +174,17 @@ export default class CompanyIntranetWebPart extends BaseClientSideWebPart<ICompa
         icon: entry.icon
       };
     });
+  }
+
+  /** The three "Who we are" numbers; blank fields fall back to the defaults. */
+  private _getWhoStats(): Array<{ value: string; label: string }> {
+    const p: ICompanyIntranetWebPartProps = this.properties;
+    const pick = (value: string | undefined, fallback: string): string => (value || '').trim() || fallback;
+    return [
+      { value: pick(p.whoStat1Value, '250+'), label: pick(p.whoStat1Label, 'Cranes') },
+      { value: pick(p.whoStat2Value, '14'), label: pick(p.whoStat2Label, 'Live sites') },
+      { value: pick(p.whoStat3Value, '38'), label: pick(p.whoStat3Label, 'Years') }
+    ];
   }
 
   protected onInit(): Promise<void> {
@@ -278,6 +316,10 @@ export default class CompanyIntranetWebPart extends BaseClientSideWebPart<ICompa
                 PropertyPaneTextField('recognitionListTitle', {
                   label: 'Recognition list title',
                   description: 'List with Title, RecognitionReason, RecognitionType, RecognitionDate and RecognitionPhoto. Default: Recognition'
+                }),
+                PropertyPaneTextField('policiesListTitle', {
+                  label: 'HR policies library name',
+                  description: 'Document library holding the policy files (PDF, Word...). Files added in the last 30 days show "New", files edited in the last 30 days show "Updated". Default: HR Policies'
                 })
               ]
             },
@@ -313,6 +355,39 @@ export default class CompanyIntranetWebPart extends BaseClientSideWebPart<ICompa
                   label: 'Hero images library name',
                   description: 'Document library holding the crane photos. Default: Hero Images'
                 })
+              ]
+            },
+            {
+              groupName: 'Hero: motivation & who we are',
+              groupFields: [
+                PropertyPaneTextField('motivationQuotes', {
+                  label: 'Motivation quotes',
+                  description: 'One quote per line. The hero rotates through them automatically, one per day. Leave empty to use the built-in set.',
+                  multiline: true,
+                  rows: 8
+                }),
+                PropertyPaneTextField('whoWeAreText', {
+                  label: 'Who we are text',
+                  multiline: true,
+                  rows: 4
+                }),
+                PropertyPaneTextField('whoStat1Value', { label: 'Count 1 number', placeholder: '250+' }),
+                PropertyPaneTextField('whoStat1Label', { label: 'Count 1 label', placeholder: 'Cranes' }),
+                PropertyPaneTextField('whoStat2Value', { label: 'Count 2 number', placeholder: '14' }),
+                PropertyPaneTextField('whoStat2Label', { label: 'Count 2 label', placeholder: 'Live sites' }),
+                PropertyPaneTextField('whoStat3Value', { label: 'Count 3 number', placeholder: '38' }),
+                PropertyPaneTextField('whoStat3Label', { label: 'Count 3 label', placeholder: 'Years' })
+              ]
+            },
+            {
+              groupName: 'Hero: cricket poll',
+              groupFields: [
+                PropertyPaneTextField('cricketTournament', { label: 'Tournament name', placeholder: 'Cricket Corner' }),
+                PropertyPaneTextField('cricketMatchInfo', { label: 'Match line', placeholder: 'Match 12 · Today, 7:30 PM · Venue' }),
+                PropertyPaneTextField('cricketTeamA', { label: 'Team A', placeholder: 'Team A' }),
+                PropertyPaneTextField('cricketTeamB', { label: 'Team B', placeholder: 'Team B' }),
+                PropertyPaneTextField('cricketVotesA', { label: 'Starting votes for Team A', placeholder: '0' }),
+                PropertyPaneTextField('cricketVotesB', { label: 'Starting votes for Team B', placeholder: '0' })
               ]
             },
             {

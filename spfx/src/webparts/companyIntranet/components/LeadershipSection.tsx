@@ -27,8 +27,12 @@ function getInitialsOf(name: string): string {
   return name.split(/\s+/).filter(Boolean).slice(0, 2).map((w: string): string => w.charAt(0).toUpperCase()).join('');
 }
 
-/** How long the row waits before sliding on by one card. */
-const AUTOPLAY_MS = 4500;
+/** How long each leader stays in the spotlight before the row flows on by one card. */
+const AUTOPLAY_MS = 3200;
+/** Length of the slide animation (keep in step with the transform transition below). */
+const SLIDE_MS = 900;
+/** The list is repeated this many times so the row can flow forever in either direction. */
+const COPIES = 7;
 
 interface ILeadershipSectionProps {
   context: ICompanyIntranetProps['context'];
@@ -43,12 +47,16 @@ export function LeadershipSection({ context, listTitle, isPreview }: ILeadership
   const [paused, setPaused] = React.useState<boolean>(false);
   const [reducedMotion, setReducedMotion] = React.useState<boolean>(false);
   const [brokenPhotos, setBrokenPhotos] = React.useState<Record<string, boolean>>({});
-  const [canPrev, setCanPrev] = React.useState<boolean>(false);
-  const [canNext, setCanNext] = React.useState<boolean>(false);
-  const stripRef = React.useRef<HTMLDivElement>(null);
+  const [pos, setPos] = React.useState<number>(0);
+  const [animate, setAnimate] = React.useState<boolean>(true);
+  const [metrics, setMetrics] = React.useState<{ vw: number; cardW: number; stride: number }>({ vw: 0, cardW: 0, stride: 0 });
+  const viewportRef = React.useRef<HTMLDivElement>(null);
+  const trackRef = React.useRef<HTMLDivElement>(null);
 
   const list: ILeader[] = leaders || [];
   const count: number = list.length;
+  const loops: boolean = count > 1;
+  const middle: number = count * Math.floor(COPIES / 2);
 
   // ---- Load the leaders from the SharePoint list (HR edits the list, no code change) ----
   React.useEffect((): (() => void) => {
@@ -106,9 +114,9 @@ export function LeadershipSection({ context, listTitle, isPreview }: ILeadership
   }, [context, listTitle, isPreview]);
 
   // ---- Respect the operating-system "reduce motion" setting ----
-  React.useEffect((): (() => void) | void => {
+  React.useEffect((): (() => void) | undefined => {
     if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
-      return;
+      return undefined;
     }
     const query: MediaQueryList = window.matchMedia('(prefers-reduced-motion: reduce)');
     setReducedMotion(query.matches);
@@ -120,60 +128,89 @@ export function LeadershipSection({ context, listTitle, isPreview }: ILeadership
     return undefined;
   }, []);
 
-  /** Greys out the arrows when the row cannot move any further that way. */
-  const updateEdges = React.useCallback((): void => {
-    const el: HTMLDivElement | null = stripRef.current;
-    if (!el) {
-      return;
-    }
-    setCanPrev(el.scrollLeft > 4);
-    setCanNext(el.scrollLeft + el.clientWidth < el.scrollWidth - 4);
-  }, []);
+  // Start with the first leader in the spotlight, in the middle copy of the repeated row.
+  React.useEffect((): void => {
+    setAnimate(false);
+    setPos(loops ? middle : 0);
+  }, [count, loops, middle]);
 
-  React.useEffect((): (() => void) | void => {
-    updateEdges();
-    if (typeof window === 'undefined') {
-      return;
-    }
-    window.addEventListener('resize', updateEdges);
-    return (): void => window.removeEventListener('resize', updateEdges);
-  }, [count, updateEdges]);
-
-  /** Moves the row by one card (direction 1 = forward, -1 = back). */
-  const slide = (direction: number): void => {
-    const el: HTMLDivElement | null = stripRef.current;
-    if (!el) {
-      return;
-    }
-    const first: HTMLElement | null = el.firstElementChild as HTMLElement | null;
-    const step: number = first ? first.offsetWidth + 16 : el.clientWidth * 0.8;
-    el.scrollBy({ left: direction * step, behavior: reducedMotion ? 'auto' : 'smooth' });
-  };
-
-  // Gentle autoplay: slide on every few seconds, wrap back to the start at the end.
-  // Hovering or focusing freezes it so nothing moves while someone is reading.
+  // Measure the row so the spotlighted card can be centred exactly (and again on resize).
   React.useEffect((): (() => void) | undefined => {
-    if (count < 2 || paused || reducedMotion || typeof window === 'undefined') {
+    if (typeof window === 'undefined') {
       return undefined;
     }
-    const timer: number = window.setInterval((): void => {
-      const el: HTMLDivElement | null = stripRef.current;
-      if (!el) {
+    const measure = (): void => {
+      const viewport: HTMLDivElement | null = viewportRef.current;
+      const track: HTMLDivElement | null = trackRef.current;
+      const first: HTMLElement | null = track ? (track.firstElementChild as HTMLElement | null) : null;
+      if (!viewport || !track || !first) {
         return;
       }
-      if (el.scrollLeft + el.clientWidth >= el.scrollWidth - 4) {
-        el.scrollTo({ left: 0, behavior: 'smooth' });
-      } else {
-        slide(1);
-      }
-    }, AUTOPLAY_MS);
-    return (): void => window.clearInterval(timer);
-  }, [count, paused, reducedMotion]);
+      const gap: number = parseFloat(window.getComputedStyle(track).columnGap || '0') || 0;
+      setMetrics({ vw: viewport.clientWidth, cardW: first.offsetWidth, stride: first.offsetWidth + gap });
+    };
+    measure();
+    window.addEventListener('resize', measure);
+    return (): void => window.removeEventListener('resize', measure);
+  }, [count]);
+
+  // After the slide ends, silently jump back to the same leader in the middle copy, so the row never runs out.
+  React.useEffect((): (() => void) | undefined => {
+    if (!loops || (pos >= count * 2 && pos < count * (COPIES - 2))) {
+      return undefined;
+    }
+    const timer: number = window.setTimeout((): void => {
+      setAnimate(false);
+      setPos(middle + (((pos % count) + count) % count));
+    }, SLIDE_MS + 60);
+    return (): void => window.clearTimeout(timer);
+  }, [pos, count, loops, middle]);
+
+  // Switch the animation back on once that silent jump has been painted.
+  React.useEffect((): (() => void) | undefined => {
+    if (animate || typeof window === 'undefined') {
+      return undefined;
+    }
+    let second = 0;
+    const first: number = window.requestAnimationFrame((): void => {
+      second = window.requestAnimationFrame((): void => setAnimate(true));
+    });
+    return (): void => {
+      window.cancelAnimationFrame(first);
+      window.cancelAnimationFrame(second);
+    };
+  }, [animate]);
+
+  const go = (delta: number): void => {
+    setAnimate(true);
+    setPos((p: number): number => p + delta);
+  };
+
+  // Endless flow: every few seconds the spotlight moves to the next leader. Hover/focus freezes it.
+  React.useEffect((): (() => void) | undefined => {
+    if (!loops || paused || reducedMotion || typeof window === 'undefined') {
+      return undefined;
+    }
+    const timer: number = window.setTimeout((): void => go(1), AUTOPLAY_MS);
+    return (): void => window.clearTimeout(timer);
+  }, [pos, loops, paused, reducedMotion]);
+
+  // Repeat the list; every card remembers which copy it belongs to.
+  const track: Array<{ leader: ILeader; index: number; slot: number }> = [];
+  const copies: number = loops ? COPIES : 1;
+  for (let c = 0; c < copies; c++) {
+    list.forEach((leader: ILeader, index: number): void => {
+      track.push({ leader, index, slot: c * count + index });
+    });
+  }
+
+  const ready: boolean = metrics.stride > 0;
+  const shift: number = ready ? metrics.vw / 2 - (pos * metrics.stride + metrics.cardW / 2) : 0;
 
   return (
     <section
       className={shared.section}
-      id="about"
+      id="leadership"
       data-reveal="1"
       onMouseEnter={(): void => setPaused(true)}
       onMouseLeave={(): void => setPaused(false)}
@@ -184,18 +221,18 @@ export function LeadershipSection({ context, listTitle, isPreview }: ILeadership
         }
       }}
     >
-      <div className={styles.head} id="leadership">
+      <div className={styles.head}>
         <h2 className={styles.title}>
           <span className={styles.titleTop}>Our</span>
           <span className={styles.titleSerif}>Leadership</span>
         </h2>
 
-        {count > 1 && (
+        {loops && (
           <div className={styles.arrows}>
-            <button type="button" className={styles.arrow} aria-label="Previous leaders" disabled={!canPrev} onClick={(): void => slide(-1)}>
+            <button type="button" className={styles.arrow} aria-label="Previous leader" onClick={(): void => go(-1)}>
               <Icon iconName="ChevronLeft" />
             </button>
-            <button type="button" className={styles.arrow} aria-label="Next leaders" disabled={!canNext} onClick={(): void => slide(1)}>
+            <button type="button" className={styles.arrow} aria-label="Next leader" onClick={(): void => go(1)}>
               <Icon iconName="ChevronRight" />
             </button>
           </div>
@@ -203,52 +240,70 @@ export function LeadershipSection({ context, listTitle, isPreview }: ILeadership
       </div>
 
       <div
-        ref={stripRef}
-        className={styles.strip}
+        ref={viewportRef}
+        className={styles.viewport}
         role="group"
         aria-roledescription="carousel"
         aria-label="Leadership team"
-        style={{ minHeight: leaders === undefined ? '360px' : undefined }}
-        onScroll={updateEdges}
+        style={{ minHeight: leaders === undefined ? '420px' : undefined }}
       >
-        {list.map((l: ILeader, i: number): React.ReactElement => {
-          const photoKey: string = `${l.name}-${i}`;
-          return (
-            <article key={photoKey} className={styles.card}>
-              {l.photoUrl && !brokenPhotos[photoKey] ? (
-                <img
-                  className={styles.photo}
-                  src={l.photoUrl}
-                  alt={l.name}
-                  draggable={false}
-                  onError={(): void => setBrokenPhotos((prev: Record<string, boolean>) => ({ ...prev, [photoKey]: true }))}
-                />
-              ) : (
-                <div className={styles.fallback}>
-                  <span className={styles.initials} aria-hidden="true">{getInitialsOf(l.name)}</span>
+        <div
+          ref={trackRef}
+          className={styles.track}
+          style={{
+            transform: `translateX(${shift}px)`,
+            transition: animate && !reducedMotion ? `transform ${SLIDE_MS}ms cubic-bezier(0.22, 0.8, 0.2, 1)` : 'none',
+            opacity: ready ? 1 : 0
+          }}
+        >
+          {track.map((t: { leader: ILeader; index: number; slot: number }): React.ReactElement => {
+            const l: ILeader = t.leader;
+            const photoKey: string = `${l.name}-${t.index}`;
+            const on: boolean = t.slot === pos;
+            const exposed: boolean = t.slot >= middle && t.slot < middle + count;
+            return (
+              <article
+                key={t.slot}
+                className={`${styles.item} ${on ? styles.itemOn : ''}`}
+                aria-hidden={exposed ? undefined : true}
+                onClick={(): void => { if (!on && loops) { go(t.slot - pos); } }}
+              >
+                <div className={styles.frame}>
+                  {l.photoUrl && !brokenPhotos[photoKey] ? (
+                    <img
+                      className={styles.photo}
+                      src={l.photoUrl}
+                      alt={exposed ? l.name : ''}
+                      draggable={false}
+                      onError={(): void => setBrokenPhotos((prev: Record<string, boolean>) => ({ ...prev, [photoKey]: true }))}
+                    />
+                  ) : (
+                    <div className={styles.fallback}>
+                      <span className={styles.initials} aria-hidden="true">{getInitialsOf(l.name)}</span>
+                    </div>
+                  )}
                 </div>
-              )}
 
-              <div className={styles.label}>
-                <div className={styles.labelText}>
+                <div className={styles.label}>
                   <span className={styles.name}>{l.name}</span>
                   <span className={styles.role}>{l.role || 'SML Cosmos'}</span>
+                  {l.linkedinUrl && (
+                    <a
+                      className={styles.linkedin}
+                      href={l.linkedinUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      aria-label={`${l.name} on LinkedIn`}
+                      tabIndex={on ? undefined : -1}
+                    >
+                      <Icon iconName="LinkedInLogo" />
+                    </a>
+                  )}
                 </div>
-                {l.linkedinUrl && (
-                  <a
-                    className={styles.linkedin}
-                    href={l.linkedinUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    aria-label={`${l.name} on LinkedIn`}
-                  >
-                    <Icon iconName="LinkedInLogo" />
-                  </a>
-                )}
-              </div>
-            </article>
-          );
-        })}
+              </article>
+            );
+          })}
+        </div>
       </div>
     </section>
   );

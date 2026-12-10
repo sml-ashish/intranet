@@ -16,6 +16,7 @@ import type {
 import BrandLogo from './BrandLogo';
 import LeadershipSection from './LeadershipSection';
 import BentoSection from './BentoSection';
+import { CricketCard, heroStep } from './HeroCricket';
 import {
   MSGraphClientV3,
   SPHttpClient,
@@ -55,6 +56,8 @@ interface ICompanyIntranetState {
   /** Only filled when the page address has ?heroDebug=1 */
   heroDebug?: string;
   isVideoPlaying: boolean;
+  /** Browsers only autoplay muted video; a click on the poster plays with sound. */
+  isVideoMuted: boolean;
   isOrgChartOpen: boolean;
 }
 
@@ -71,6 +74,34 @@ const DEFAULT_QUICK_LINKS: IQuickLink[] = [
 /** Org chart picture: upload it to the "Brand" folder in Site Assets (siteAssets/Brand). Change the name here if yours differs. */
 const ORG_CHART_FILE_NAME = 'org-chart';
 const ORG_CHART_EXTENSIONS: string[] = ['png', 'jpg', 'jpeg', 'webp'];
+
+/** Built-in daily quotes, used when none are typed in the property pane. */
+const DEFAULT_QUOTES: string[] = [
+  'Every big lift starts with one safe, well-planned step.',
+  'Safety is not a slogan. It is how we bring everyone home.',
+  'Great teams do not wait for perfect conditions. They plan for the real ones.',
+  'Small habits, done every day, build the biggest results.',
+  'Measure twice, lift once.',
+  'Strong foundations make the tallest structures possible.',
+  'Progress is built one careful decision at a time.',
+  'Lead with care, finish with pride.',
+  'The best way to predict the day is to prepare for it.',
+  'Teamwork turns heavy lifts into shared wins.'
+];
+
+const DEFAULT_WHO_WE_ARE: string =
+  'Crane rental & heavy-lift solutions for wind, power, refinery, metro and infrastructure projects across India.';
+
+/** One quote per calendar day: the same all day for everyone, a new one tomorrow. */
+function getDailyQuote(raw: string, now: Date): string {
+  const custom: string[] = (raw || '')
+    .split(/\r?\n/)
+    .map((line: string): string => line.trim())
+    .filter((line: string): boolean => line.length > 0);
+  const list: string[] = custom.length > 0 ? custom : DEFAULT_QUOTES;
+  const dayNumber: number = Math.floor(Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()) / 86400000);
+  return list[dayNumber % list.length];
+}
 
 /** Works out what a hero link is from its text, so it keeps the right icon and behaviour whatever order the links are typed in. */
 function heroLinkKind(link: IQuickLink): string {
@@ -303,35 +334,35 @@ const APP_CAROUSEL_ITEMS: IAppCarouselItem[] = [
   {
     name: 'Customer Pulse',
     description: 'Customer feedback and satisfaction insights.',
-    url: 'https://customerpulse.example.com',
+    url: 'https://customerpulse.sanghvimovers.com',
     mark: 'pulse',
     color: '#dc2626'
   },
   {
     name: 'NXSS',
     description: 'Next-generation service and support suite.',
-    url: 'https://nxss.example.com',
+    url: 'https://teams.microsoft.com/l/message/19:028fef2c-ac19-43c3-afed-d9fde5188e76_bc92dae7-b3a8-44a2-aa99-53a92cf25974@unq.gbl.spaces/1793988063758?context=%7B%22contextType%22%3A%22chat%22%7D',
     mark: 'nxss',
     color: '#166534'
   },
   {
     name: 'Weather App',
     description: 'Live site weather and lift-readiness forecasts.',
-    url: 'https://weather.example.com',
+    url: 'https://weatherapp.sanghvimovers.com',
     mark: 'weather',
     color: '#0369a1'
   },
   {
     name: 'Setu',
     description: 'Raise and track service requests and tickets.',
-    url: 'https://setu.example.com',
+    url: 'https://servicedesk.sanghviglobal.com',
     mark: 'setu',
     color: '#0ea5e9'
   },
   {
     name: 'Policy Portal',
     description: 'Company policies, procedures and acknowledgements.',
-    url: 'https://policies.example.com',
+    url: 'https://policyconsent.sanghvimovers.com',
     mark: 'policy',
     color: '#b45309'
   }
@@ -421,53 +452,122 @@ function AppCarousel(): React.ReactElement {
   );
 }
 
-/** "About us" nav item with a dropdown menu. */
-function NavAbout(): React.ReactElement {
-  const [open, setOpen] = React.useState<boolean>(false);
-  const ref = React.useRef<HTMLDivElement>(null);
+const MY_LINKS_KEY = 'smCosmosMyLinks';
 
-  React.useEffect((): (() => void) => {
-    const onDown = (e: MouseEvent): void => {
-      if (ref.current && !ref.current.contains(e.target as Node)) {
-        setOpen(false);
-      }
-    };
-    const onKey = (e: KeyboardEvent): void => {
-      if (e.key === 'Escape') {
-        setOpen(false);
-      }
-    };
-    document.addEventListener('mousedown', onDown);
-    document.addEventListener('keydown', onKey);
-    return (): void => {
-      document.removeEventListener('mousedown', onDown);
-      document.removeEventListener('keydown', onKey);
-    };
-  }, []);
-
-  return (
-    <div className={styles.navDropdown} ref={ref}>
-      <button
-        type="button"
-        className={`${styles.navLink} ${styles.navDropdownBtn}`}
-        aria-haspopup="true"
-        aria-expanded={open}
-        onClick={(): void => setOpen(!open)}
-      >
-        About us
-        <Icon iconName="ChevronDown" className={`${styles.navDropdownChevron} ${open ? styles.navDropdownChevronOpen : ''}`} />
-      </button>
-      {open && (
-        <div className={styles.navMenu} role="menu">
-          <a className={styles.navMenuItem} role="menuitem" href="#leadership" onClick={(): void => setOpen(false)}>
-            Leadership
-          </a>
-        </div>
-      )}
-    </div>
-  );
+interface IMyLink {
+  label: string;
+  url: string;
 }
 
+function readMyLinks(): IMyLink[] {
+  try {
+    const parsed: unknown = JSON.parse(window.localStorage.getItem(MY_LINKS_KEY) || '[]');
+    return Array.isArray(parsed)
+      ? parsed.filter((l: IMyLink): boolean => !!l && typeof l.label === 'string' && typeof l.url === 'string')
+      : [];
+  } catch {
+    return [];
+  }
+}
+
+/** Hero quick links: the applications from the strip below the hero, plus links each user adds for themselves (kept in this browser). */
+function HeroQuickLinks(): React.ReactElement {
+  const [mine, setMine] = React.useState<IMyLink[]>(readMyLinks);
+  const [adding, setAdding] = React.useState<boolean>(false);
+  const [label, setLabel] = React.useState<string>('');
+  const [url, setUrl] = React.useState<string>('');
+
+  const save = (next: IMyLink[]): void => {
+    setMine(next);
+    try {
+      window.localStorage.setItem(MY_LINKS_KEY, JSON.stringify(next));
+    } catch {
+      // storage blocked: the link still shows for this visit
+    }
+  };
+
+  const normalisedUrl: string = /^https?:\/\//i.test(url.trim()) ? url.trim() : `https://${url.trim()}`;
+  const canSave: boolean = label.trim().length > 0 && /^https?:\/\/[^\s.]+\.[^\s]+$/i.test(normalisedUrl);
+
+  const onAdd = (event: React.FormEvent): void => {
+    event.preventDefault();
+    if (!canSave) {
+      return;
+    }
+    save([...mine, { label: label.trim(), url: normalisedUrl }]);
+    setLabel('');
+    setUrl('');
+    setAdding(false);
+  };
+
+  return (
+    <section className={`${styles.heroQuick} ${styles.heroItem}`} style={heroStep(6)} aria-label="Quick links">
+      <div className={styles.heroQuickHead}>
+        <span className={styles.heroKickerPlain}>Quick links</span>
+        <button
+          type="button"
+          className={styles.heroAddBtn}
+          aria-expanded={adding}
+          onClick={(): void => setAdding(!adding)}
+        >
+          {adding ? 'Cancel' : '+ Add link'}
+        </button>
+      </div>
+
+      {adding && (
+        <form className={styles.heroAddForm} onSubmit={onAdd}>
+          <input
+            className={styles.heroAddInput}
+            placeholder="Name"
+            aria-label="Link name"
+            maxLength={40}
+            value={label}
+            onChange={(e: React.ChangeEvent<HTMLInputElement>): void => setLabel(e.target.value)}
+          />
+          <input
+            className={styles.heroAddInput}
+            placeholder="https://…"
+            aria-label="Link address"
+            value={url}
+            onChange={(e: React.ChangeEvent<HTMLInputElement>): void => setUrl(e.target.value)}
+          />
+          <button type="submit" className={styles.heroAddSave} disabled={!canSave}>Save</button>
+        </form>
+      )}
+
+      <ul className={styles.heroLinks}>
+        {APP_CAROUSEL_ITEMS.map((app: IAppCarouselItem): React.ReactElement => (
+          <li key={app.name}>
+            <a className={styles.heroLink} href={app.url} target="_blank" rel="noopener noreferrer">
+              <span className={styles.heroLinkIcon} style={{ background: app.color }} aria-hidden="true">
+                {app.logoUrl ? <img src={app.logoUrl} alt="" /> : <AppMark mark={app.mark} />}
+              </span>
+              <span className={styles.heroLinkText}>{app.name}</span>
+            </a>
+          </li>
+        ))}
+        {mine.map((link: IMyLink, index: number): React.ReactElement => (
+          <li key={`${link.url}-${index}`} className={styles.heroMyLink}>
+            <a className={styles.heroLink} href={link.url} target="_blank" rel="noopener noreferrer">
+              <span className={`${styles.heroLinkIcon} ${styles.heroLinkIconPlain}`} aria-hidden="true">
+                <Icon iconName="Link" />
+              </span>
+              <span className={styles.heroLinkText}>{link.label}</span>
+            </a>
+            <button
+              type="button"
+              className={styles.heroRemoveBtn}
+              aria-label={`Remove ${link.label}`}
+              onClick={(): void => save(mine.filter((_: IMyLink, i: number): boolean => i !== index))}
+            >
+              <Icon iconName="Cancel" />
+            </button>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
 
 const DEMO_DEPARTMENTS: IDepartment[] = [
   { Id: 1, Title: 'Operations', Description: 'Fleet, logistics and day-to-day site delivery.', Icon: 'DeliveryTruck', Head: 'ops@smlcosmos.com', Url: { Url: '/Lists/QuickLinks' } },
@@ -512,9 +612,19 @@ export default class CompanyIntranet extends React.Component<ICompanyIntranetPro
       calendarError: undefined,
       heroImages: [],
       heroIndex: 0,
-      isVideoPlaying: false,
+      isVideoPlaying: this._shouldAutoplay(props),
+      isVideoMuted: true,
       isOrgChartOpen: false
     };
+  }
+
+  /** The featured video starts by itself (muted) when the page opens, unless the visitor prefers reduced motion. */
+  private _shouldAutoplay(props: ICompanyIntranetProps): boolean {
+    const hasVideo: boolean = !!(props.videoUrl && props.videoUrl.trim()) || !!this._getYouTubeId(props.youtubeUrl);
+    const reduced: boolean = typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+      ? window.matchMedia('(prefers-reduced-motion: reduce)').matches
+      : false;
+    return hasVideo && !reduced;
   }
 
   public componentDidMount(): void {
@@ -571,7 +681,7 @@ export default class CompanyIntranet extends React.Component<ICompanyIntranetPro
     }
 
     if (prevProps.youtubeUrl !== this.props.youtubeUrl || prevProps.videoUrl !== this.props.videoUrl) {
-      this.setState({ isVideoPlaying: false });
+      this.setState({ isVideoPlaying: this._shouldAutoplay(this.props), isVideoMuted: true });
     }
 
     // Sections rendered late (after a list loads) need observing too.
@@ -1280,50 +1390,9 @@ export default class CompanyIntranet extends React.Component<ICompanyIntranetPro
     };
   }
 
-  private _companyToIntranet(item: IEventItem): IIntranetEvent {
-    return {
-      id: `company-${item.Id}`,
-      title: item.Title,
-      start: item.EventDate,
-      end: item.EventEndDate,
-      location: item.EventLocation,
-      description: item.EventDescription,
-      link: item.RegistrationLink ? item.RegistrationLink.Url : undefined,
-      source: 'company',
-      isAllDay: false
-    };
-  }
-
   // ------------------------------------------------------------------
   // Derived data
   // ------------------------------------------------------------------
-
-  private _getUpcomingEvents(): IIntranetEvent[] {
-    const source: 'calendar' | 'company' | 'both' = this.props.eventSource;
-    const merged: IIntranetEvent[] = [];
-
-    if (source === 'calendar' || source === 'both') {
-      this.state.calendarEvents.forEach((event: IIntranetEvent) => merged.push(event));
-    }
-
-    if (source === 'company' || source === 'both') {
-      this.state.companyEvents.forEach((item: IEventItem) =>
-        merged.push(this._companyToIntranet(item)));
-    }
-
-    const startOfToday: Date = new Date();
-    startOfToday.setHours(0, 0, 0, 0);
-    const threshold: number = startOfToday.getTime();
-
-    return merged
-      .filter((event: IIntranetEvent): boolean => {
-        const date: Date = new Date(event.start);
-        return !isNaN(date.getTime()) && date.getTime() >= threshold;
-      })
-      .sort((a: IIntranetEvent, b: IIntranetEvent): number =>
-        new Date(a.start).getTime() - new Date(b.start).getTime())
-      .slice(0, 6);
-  }
 
   private _getYouTubeId(url: string): string | undefined {
     if (!url) {
@@ -1393,45 +1462,6 @@ export default class CompanyIntranet extends React.Component<ICompanyIntranetPro
     return '#';
   }
 
-  private _formatMonth(value: string): string {
-    const date: Date = new Date(value);
-    return isNaN(date.getTime())
-      ? ''
-      : date.toLocaleDateString(undefined, { month: 'short' }).toUpperCase();
-  }
-
-  private _formatDay(value: string): string {
-    const date: Date = new Date(value);
-    return isNaN(date.getTime())
-      ? ''
-      : date.toLocaleDateString(undefined, { day: '2-digit' });
-  }
-
-  private _formatEventTime(event: IIntranetEvent): string {
-    const start: Date = new Date(event.start);
-    if (isNaN(start.getTime())) {
-      return '';
-    }
-
-    if (event.isAllDay) {
-      return 'All day';
-    }
-
-    const timeFormat: Intl.DateTimeFormatOptions = { hour: '2-digit', minute: '2-digit' };
-    const startLabel: string = start.toLocaleTimeString(undefined, timeFormat);
-
-    if (!event.end) {
-      return startLabel;
-    }
-
-    const end: Date = new Date(event.end);
-    if (isNaN(end.getTime()) || end.toDateString() !== start.toDateString()) {
-      return startLabel;
-    }
-
-    return `${startLabel} - ${end.toLocaleTimeString(undefined, timeFormat)}`;
-  }
-
 
   // ------------------------------------------------------------------
   // Render
@@ -1448,6 +1478,10 @@ export default class CompanyIntranet extends React.Component<ICompanyIntranetPro
       videoPosterUrl,
       videoSubtitle,
       heroLinks,
+      motivationQuotes,
+      whoWeAreText,
+      whoStats,
+      cricket,
       userDisplayName,
       environmentMessage,
       ctaHeading,
@@ -1463,7 +1497,6 @@ export default class CompanyIntranet extends React.Component<ICompanyIntranetPro
       .map((link: IQuickLink): { link: IQuickLink; kind: string } => ({ link, kind: heroLinkKind(link) }))
       .filter((entry: { link: IQuickLink; kind: string }): boolean =>
         SOCIAL_KINDS.indexOf(entry.kind) !== -1 && this._safeUrl(entry.link.url) !== '#');
-    const upcomingEvents: IIntranetEvent[] = this._getUpcomingEvents();
     const youtubeId: string | undefined = this._getYouTubeId(youtubeUrl);
     const videoFile: string = videoUrl && this._safeUrl(videoUrl) !== '#' ? this._safeUrl(videoUrl) : '';
     const hasHeroVideo: boolean = !!(videoFile || youtubeId);
@@ -1472,22 +1505,21 @@ export default class CompanyIntranet extends React.Component<ICompanyIntranetPro
       ? encodeURI(posterSafe)
       : (youtubeId ? `https://i.ytimg.com/vi/${youtubeId}/hqdefault.jpg` : '');
     const firstName: string = this._getFirstName(userDisplayName);
-    const heroEvents: IIntranetEvent[] = upcomingEvents.slice(0, 3);
+    const now: Date = new Date();
+    const dailyQuote: string = getDailyQuote(motivationQuotes, now);
+    const todayLabel: string = now.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' });
 
     const {
       stats,
       departments,
       clientLogos,
-      isCompanyLoading,
-      isCalendarLoading,
       isStatsLoading,
       heroImages,
       heroIndex,
       isVideoPlaying,
+      isVideoMuted,
       isOrgChartOpen
     } = this.state;
-
-    const isEventsLoading: boolean = isCompanyLoading || isCalendarLoading;
 
     const stripStats: IStatItem[] = stats;
 
@@ -1495,7 +1527,7 @@ export default class CompanyIntranet extends React.Component<ICompanyIntranetPro
     const navLinks: Array<{ label: string; href: string }> = [
       { label: 'Home', href: '#home' },
       { label: 'Celebrations', href: '#highlights' },
-      { label: 'Departments', href: '#departments' }
+      { label: 'Leadership', href: '#leadership' }
     ];
 
     return (
@@ -1508,7 +1540,7 @@ export default class CompanyIntranet extends React.Component<ICompanyIntranetPro
           </div>
         )}
 
-        <header className={styles.hero} id="home" data-reveal="1">
+        <header className={styles.hero} id="home">
           {heroImages.length > 0 && (
             <div className={styles.heroSlides} aria-hidden="true">
               {heroImages.map((src: string, index: number): React.ReactElement => (
@@ -1546,13 +1578,11 @@ export default class CompanyIntranet extends React.Component<ICompanyIntranetPro
             </a>
 
             <div className={styles.navLinks}>
-              {navLinks.filter((l: { label: string; href: string }): boolean => l.label !== 'Departments').map((link: { label: string; href: string }): React.ReactElement => (
+              {navLinks.map((link: { label: string; href: string }): React.ReactElement => (
                 <a key={link.href} className={styles.navLink} href={link.href}>
                   {link.label}
                 </a>
               ))}
-              <NavAbout />
-              <a className={styles.navLink} href="#departments">Departments</a>
             </div>
 
             <div className={styles.userChip} title={(userDisplayName)}>
@@ -1564,52 +1594,38 @@ export default class CompanyIntranet extends React.Component<ICompanyIntranetPro
           </nav>
 
           <div className={styles.heroStage}>
-            <h1 className={styles.heroWelcome}>
-              {firstName ? `Welcome, ${firstName}!` : 'Welcome!'}
-            </h1>
+            <div className={styles.heroTop}>
+              <h1 className={`${styles.heroWelcome} ${styles.heroItem}`} style={heroStep(0)}>
+                {firstName ? `Welcome, ${firstName}!` : 'Welcome!'}
+              </h1>
 
-            <div className={styles.heroPanel}>
-              <ul className={styles.heroLinks} aria-label="Quick links">
-                {heroLinks.slice(0, 8).map((link: IQuickLink): React.ReactElement => {
-                  const kind: string = heroLinkKind(link);
-                  const brand: React.ReactElement | undefined = BrandIcon({ name: kind });
-                  const fluentIcon: string = kind === 'OrgChart' ? 'Org' : kind === 'Helpdesk' ? 'Headset' : kind === 'Website' ? 'Globe' : kind;
-                  const iconEl: React.ReactElement = brand
-                    ? <span className={styles.heroLinkIcon} aria-hidden="true">{brand}</span>
-                    : <Icon iconName={fluentIcon} />;
-                  if (kind === 'OrgChart') {
-                    return (
-                      <li key={link.label}>
-                        <button
-                          type="button"
-                          className={`${styles.heroLink} ${styles.heroLinkButton}`}
-                          onClick={(): void => this.setState({ isOrgChartOpen: true })}
-                        >
-                          {iconEl}
-                          {link.label}
-                        </button>
-                      </li>
-                    );
-                  }
-                  const url: string = this._safeUrl(link.url);
-                  const external: boolean = /^https?:\/\//i.test(url);
-                  return (
-                    <li key={link.label}>
-                      <a
-                        className={styles.heroLink}
-                        href={url}
-                        target={external ? '_blank' : undefined}
-                        rel={external ? 'noopener noreferrer' : undefined}
-                      >
-                        {iconEl}
-                        {link.label}
-                      </a>
-                    </li>
-                  );
-                })}
-              </ul>
+              <section className={`${styles.heroMotivation} ${styles.heroItem}`} style={heroStep(1)} aria-label="Motivation for the day">
+                <span className={styles.heroKicker}>
+                  <Icon iconName="Sunny" />
+                  Motivation for the day
+                </span>
+                <blockquote className={styles.heroQuote}>&ldquo;{dailyQuote}&rdquo;</blockquote>
+                <span className={styles.heroDateLine}>
+                  {todayLabel}{firstName ? ` · Have a great day, ${firstName}` : ''}
+                </span>
+              </section>
+            </div>
 
-              <div className={styles.heroVideo}>
+            <section className={`${styles.heroWho} ${styles.heroItem}`} style={heroStep(2)} aria-label="Who we are">
+              <span className={styles.heroKickerPlain}>Who we are</span>
+              <p className={styles.heroWhoText}>{whoWeAreText || DEFAULT_WHO_WE_ARE}</p>
+              <div className={styles.heroWhoStats}>
+                {whoStats.map((stat: { value: string; label: string }, index: number): React.ReactElement => (
+                  <div key={index} className={styles.heroWhoStat}>
+                    <strong data-count={stat.value}>{stat.value}</strong>
+                    <span>{stat.label}</span>
+                  </div>
+                ))}
+              </div>
+            </section>
+
+            <div className={styles.heroMedia}>
+              <div className={`${styles.heroVideo} ${styles.heroItem}`} style={heroStep(3)}>
                 {hasHeroVideo && isVideoPlaying && videoFile && (
                   <video
                     className={styles.heroVideoEl}
@@ -1617,13 +1633,14 @@ export default class CompanyIntranet extends React.Component<ICompanyIntranetPro
                     poster={posterUrl || undefined}
                     controls
                     autoPlay
+                    muted={isVideoMuted}
                     playsInline
                   />
                 )}
                 {hasHeroVideo && isVideoPlaying && !videoFile && youtubeId && (
                   <iframe
                     className={styles.heroVideoEl}
-                    src={`https://www.youtube-nocookie.com/embed/${youtubeId}?autoplay=1&rel=0`}
+                    src={`https://www.youtube-nocookie.com/embed/${youtubeId}?autoplay=1&rel=0&playsinline=1${isVideoMuted ? '&mute=1' : ''}`}
                     title={youtubeTitle || 'Featured video'}
                     allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
                     allowFullScreen
@@ -1636,7 +1653,7 @@ export default class CompanyIntranet extends React.Component<ICompanyIntranetPro
                     style={posterUrl ? { backgroundImage: `url("${posterUrl}")` } : undefined}
                     disabled={!hasHeroVideo}
                     aria-label={`Play video${youtubeTitle ? `: ${youtubeTitle}` : ''}`}
-                    onClick={(): void => this.setState({ isVideoPlaying: true })}
+                    onClick={(): void => this.setState({ isVideoPlaying: true, isVideoMuted: false })}
                   >
                     <span className={styles.heroPlay}>
                       <Icon iconName="Play" />
@@ -1651,53 +1668,10 @@ export default class CompanyIntranet extends React.Component<ICompanyIntranetPro
                 )}
               </div>
 
-              <aside className={styles.heroEvents} aria-label="Your upcoming events">
-                <div className={styles.heroEventsHead}>
-                  <Icon iconName="Calendar" />
-                  Coming up for you
-                </div>
-
-                {isEventsLoading && [0, 1, 2].map((index: number): React.ReactElement => (
-                  <div key={index} className={styles.heroEventSkeleton} aria-hidden="true" />
-                ))}
-
-                {!isEventsLoading && heroEvents.length === 0 && (
-                  <p className={styles.heroEventsEmpty}>
-                    No upcoming events in the next 30 days.
-                  </p>
-                )}
-
-                {!isEventsLoading && heroEvents.map((event: IIntranetEvent): React.ReactElement => {
-                  const eventLink: string = this._safeUrl(event.link);
-                  const external: boolean = eventLink !== '#';
-                  const timeLabel: string = this._formatEventTime(event);
-                  const meta: string = [timeLabel, event.location].filter((part: string | undefined): boolean => !!part).join(' · ');
-
-                  return (
-                    <a
-                      key={event.id}
-                      className={styles.heroEventCard}
-                      href={external ? eventLink : '#events'}
-                      target={external ? '_blank' : undefined}
-                      rel={external ? 'noreferrer' : undefined}
-                    >
-                      <span className={styles.heroEventDate}>
-                        <span>{this._formatMonth(event.start)}</span>
-                        <strong>{this._formatDay(event.start)}</strong>
-                      </span>
-                      <span className={styles.heroEventBody}>
-                        <strong>{event.title}</strong>
-                        {meta && <span>{meta}</span>}
-                      </span>
-                    </a>
-                  );
-                })}
-
-                <a className={styles.heroEventsMore} href="#events" aria-label="See all events">
-                  <Icon iconName="ChevronDown" />
-                </a>
-              </aside>
+              <CricketCard poll={cricket} />
             </div>
+
+            <HeroQuickLinks />
           </div>
         </header>
 
@@ -1774,6 +1748,7 @@ export default class CompanyIntranet extends React.Component<ICompanyIntranetPro
           context={this.props.context}
           celebrationsListTitle={this.props.celebrationsListTitle}
           recognitionListTitle={this.props.recognitionListTitle}
+          policiesListTitle={this.props.policiesListTitle}
           isPreview={this._isPreviewMode()}
         />
 

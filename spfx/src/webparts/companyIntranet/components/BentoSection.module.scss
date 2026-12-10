@@ -1,22 +1,29 @@
 .grid {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   grid-template-areas:
-    'cel rec'
-    'docs docs';
+    'cel rec docs'
+    'cel rec hr';
   gap: 20px;
 }
 
-/* the two poster tiles are portrait, like the posters they show */
+/* the two poster tiles are portrait, like the posters they show; they span both rows and
+   the documents + HR policies tiles stretch to the same height */
 .cel,
 .rec {
-  aspect-ratio: 4 / 5;
+  aspect-ratio: var(--poster-ratio, 0.714);
   min-height: 0;
 }
 
-.cel { grid-area: cel; }
-.rec { grid-area: rec; }
-.docs { grid-area: docs; }
+.docs,
+.hr {
+  align-self: stretch;
+}
+
+.cel { grid-area: cel; --i: 0; }
+.rec { grid-area: rec; --i: 1; }
+.docs { grid-area: docs; --i: 2; }
+.hr { grid-area: hr; --i: 3; }
 
 .tile {
   position: relative;
@@ -27,11 +34,32 @@
   border: 1px solid rgba(0, 0, 0, 0.06);
   box-shadow: 0 18px 44px rgba(69, 10, 10, 0.1);
   isolation: isolate;
-  transition: transform 0.3s ease, box-shadow 0.3s ease;
+  transition: transform 220ms var(--ease-out, cubic-bezier(0.23, 1, 0.32, 1)), box-shadow 220ms ease;
+}
 
-  &:hover {
+@media (hover: hover) and (pointer: fine) {
+  .tile:hover {
     transform: translateY(-3px);
     box-shadow: 0 24px 54px rgba(69, 10, 10, 0.16);
+  }
+}
+
+/* Entrance when the lists arrive: tiles rise 12px and fade in, 60ms apart (--i is set per grid area). Opacity and transform only. */
+.bentoIn {
+  animation: bentoIn 360ms var(--ease-out, cubic-bezier(0.23, 1, 0.32, 1)) backwards;
+  animation-delay: calc(var(--i, 0) * 60ms);
+}
+
+@keyframes bentoIn {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+}
+
+@keyframes bentoFade {
+  from {
+    opacity: 0;
   }
 }
 
@@ -107,7 +135,7 @@
   width: calc(100% + 48px);
   height: calc(100% + 48px);
   object-fit: cover;
-  filter: blur(30px) brightness(0.55) saturate(1.15);
+  filter: blur(24px) brightness(0.85) saturate(1.1);
 }
 
 .wishFloat {
@@ -327,7 +355,7 @@
   margin: 0;
   padding: 66px 16px 18px;
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: minmax(0, 1fr);
   gap: 8px 16px;
 }
 
@@ -383,10 +411,203 @@
   opacity: 0.6;
 }
 
-@media (max-width: 1100px) {
-  .docList {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+/* placeholder tiles while the lists load: same boxes as the loaded tiles */
+.tileLoading {
+  background: linear-gradient(90deg, #fbe9e9 0%, #fff3f3 40%, #e8f9ee 80%);
+  background-size: 320px 100%;
+  animation: bentoShimmer 1.3s linear infinite;
+  box-shadow: none;
+
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .tile.tileLoading:hover {
+    transform: none;
+    box-shadow: none;
   }
+}
+
+.docGhost {
+  visibility: hidden;
+}
+
+@keyframes bentoShimmer {
+  from { background-position: -320px 0; }
+  to { background-position: 320px 0; }
+}
+
+/* ---- HR policies card ---- */
+.policies {
+  --policy-row: 52px;
+
+  min-width: 0;
+  padding: 18px 22px 20px;
+  border-radius: 28px;
+  background: #ffffff;
+  border: 1px solid rgba(0, 0, 0, 0.06);
+  box-shadow: 0 18px 44px rgba(69, 10, 10, 0.1);
+  color: #1f1111;
+}
+
+.policiesHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  height: 32px;
+  margin-bottom: 6px;
+}
+
+.policiesTitle {
+  margin: 0;
+  font-family: var(--font-head, inherit);
+  font-size: 18px;
+  font-weight: 700;
+}
+
+.policiesAll {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--c-red-strong, #b91c1c);
+  font-size: 13px;
+  font-weight: 700;
+  text-decoration: none;
+
+  i {
+    transition: transform 150ms cubic-bezier(0.23, 1, 0.32, 1);
+  }
+
+  &:focus-visible {
+    outline: 3px solid var(--c-red, #dc2626);
+    outline-offset: 3px;
+    border-radius: 6px;
+  }
+}
+
+.policiesCount {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Two columns of fixed-height rows. min-height keeps the card the same size with 0-6 policies. */
+.policyList {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-auto-rows: var(--policy-row);
+  min-height: calc(var(--policy-row) * 4);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.policyItem {
+  min-width: 0;
+}
+
+.policyRow {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  box-sizing: border-box;
+  height: var(--policy-row);
+  padding: 0 8px;
+  border-top: 1px solid rgba(0, 0, 0, 0.07);
+  border-radius: 10px;
+  color: #1f1111;
+  text-decoration: none;
+  transition: background-color 150ms ease, transform 150ms cubic-bezier(0.23, 1, 0.32, 1);
+
+  &:active {
+    transform: scale(0.99);
+  }
+
+  &:focus-visible {
+    outline: 3px solid var(--c-red, #dc2626);
+    outline-offset: -3px;
+  }
+}
+
+/* placeholder rows use the same box */
+li.policyRow {
+  cursor: default;
+}
+
+.policyBone {
+  display: block;
+  height: 14px;
+  border-radius: 7px;
+  background: linear-gradient(90deg, #fbe9e9 0%, #fff3f3 40%, #e8f9ee 80%);
+  background-size: 320px 100%;
+  animation: bentoShimmer 1.3s linear infinite;
+}
+
+.policyName {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  font-size: 14px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.policyExt {
+  flex: none;
+  color: #8a7878;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+}
+
+/* pills are fixed-size boxes, so a row never changes height or wraps its name */
+.policyPill {
+  flex: none;
+  padding: 3px 12px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.policyPillNew {
+  background: var(--c-red, #dc2626);
+  color: #ffffff;
+}
+
+.policyPillUpdated {
+  border: 1px solid var(--c-red, #dc2626);
+  color: var(--c-red-strong, #b91c1c);
+}
+
+.policyEmpty {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  border-top: 1px solid rgba(0, 0, 0, 0.07);
+  padding: 0 8px;
+  font-size: 14px;
+  opacity: 0.7;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .policyRow:hover {
+    background: rgba(220, 38, 38, 0.06);
+  }
+
+  .policiesAll:hover i {
+    transform: translateX(3px);
+  }
+}
+
+@media (max-width: 1100px) {
+  .grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-areas:
+      'cel rec'
+      'docs hr';
+  }
+
 }
 
 @media (max-width: 700px) {
@@ -395,15 +616,25 @@
     grid-template-areas:
       'cel'
       'rec'
-      'docs';
-  }
-
-  .docList {
-    grid-template-columns: 1fr;
+      'docs'
+      'hr';
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .bentoIn {
+    animation-name: bentoFade;
+  }
+
+  .policyRow:active {
+    transform: none;
+  }
+
+  .policyBone,
+  .tileLoading {
+    animation: none;
+  }
+
   .slide,
   .slideOn,
   .cover,

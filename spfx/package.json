@@ -38,6 +38,7 @@
     "@types/react-dom": "18.2.25",
     "@types/webpack-env": "~1.15.2",
     "@typescript-eslint/parser": "8.56.1",
+    "agentation": "^3.1.2",
     "ajv": "8.18.0",
     "esbuild": "^0.28.2",
     "eslint": "8.57.0",

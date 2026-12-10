@@ -64,30 +64,51 @@
   }
 }
 
-.strip {
-  display: flex;
-  gap: 16px;
-  padding: 4px 2px 10px;
-  overflow-x: auto;
-  scroll-snap-type: x mandatory;
-  scroll-padding-left: 2px;
-  scrollbar-width: none;
-  -ms-overflow-style: none;
-
-  &::-webkit-scrollbar {
-    display: none;
-  }
+.viewport {
+  --card-w: clamp(190px, 15vw, 290px);
+  position: relative;
+  overflow: hidden;
+  /* bottom room for the spotlighted name/role, which is pushed down below its enlarged photo */
+  padding: 34px 0 calc(var(--card-w) * 0.16 + 24px);
+  /* outer cards fade away at both edges, like a continuous belt */
+  -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 11%, #000 89%, transparent 100%);
+  mask-image: linear-gradient(90deg, transparent 0, #000 11%, #000 89%, transparent 100%);
 }
 
-.card {
+.track {
+  display: flex;
+  align-items: flex-start;
+  gap: 30px;
+  width: max-content;
+  will-change: transform;
+}
+
+.item {
+  flex: 0 0 var(--card-w);
+  width: var(--card-w);
+  text-align: center;
+  cursor: pointer;
+  user-select: none;
+}
+
+.frame {
   position: relative;
-  flex: 0 0 clamp(210px, 16.5vw, 340px);
   aspect-ratio: 3 / 4;
   overflow: hidden;
-  border-radius: 18px;
+  border-radius: 28px;
   background: #a9aca3;
-  scroll-snap-align: start;
   isolation: isolate;
+  filter: grayscale(1) brightness(0.95);
+  opacity: 0.9;
+  transform: scale(0.94);
+  transition: filter 0.9s ease, opacity 0.9s ease, transform 0.9s cubic-bezier(0.22, 0.8, 0.2, 1), box-shadow 0.9s ease;
+}
+
+.itemOn .frame {
+  filter: none;
+  opacity: 1;
+  transform: scale(1.14);
+  box-shadow: 0 26px 54px rgba(127, 29, 29, 0.34);
 }
 
 .photo {
@@ -98,6 +119,7 @@
   object-fit: cover;
   object-position: center top;
   user-select: none;
+  pointer-events: none;
 }
 
 .fallback {
@@ -124,58 +146,67 @@
   font-weight: 800;
 }
 
+/* name + role sit under the photo; the spotlighted one is bigger and is pushed down to clear its enlarged photo */
 .label {
-  position: absolute;
-  left: 10px;
-  right: 10px;
-  bottom: 10px;
-  z-index: 2;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  padding: 10px 12px;
-  border-radius: 12px;
-  background: #ffffff;
-  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.14);
-}
-
-.labelText {
   display: flex;
   flex-direction: column;
-  min-width: 0;
+  align-items: center;
+  gap: 2px;
+  margin-top: 16px;
+  transform: translateY(calc(var(--card-w) * -0.04));
+  transition: transform 0.9s cubic-bezier(0.22, 0.8, 0.2, 1);
+}
+
+.itemOn .label {
+  transform: translateY(calc(var(--card-w) * 0.1));
 }
 
 .name {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  color: #1f1111;
-  font-size: clamp(13px, 0.85vw, 17px);
-  font-weight: 700;
-}
-
-.role {
+  max-width: 100%;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
   color: #6b7280;
-  font-size: clamp(11px, 0.7vw, 14px);
+  font-size: clamp(14px, 0.95vw, 18px);
+  font-weight: 600;
+  transition: color 0.6s ease, font-size 0.6s ease;
+}
+
+.role {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: #9ca3af;
+  font-size: clamp(12px, 0.75vw, 14px);
+  transition: color 0.6s ease;
+}
+
+.itemOn .name {
+  color: #1f1111;
+  font-size: clamp(18px, 1.3vw, 24px);
+  font-weight: 700;
+}
+
+.itemOn .role {
+  color: #6b7280;
 }
 
 .linkedin {
-  flex: 0 0 auto;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   width: 28px;
   height: 28px;
+  margin-top: 8px;
   border-radius: 7px;
   background: #2a2a2a;
   color: #ffffff;
   font-size: 13px;
   text-decoration: none;
-  transition: background-color 0.2s ease, transform 0.2s ease;
+  opacity: 0;
+  pointer-events: none;
+  transition: background-color 0.2s ease, transform 0.2s ease, opacity 0.6s ease;
 
   &:hover {
     color: #ffffff;
@@ -189,8 +220,23 @@
   }
 }
 
+.itemOn .linkedin {
+  opacity: 1;
+  pointer-events: auto;
+}
+
 @media (max-width: 700px) {
-  .card {
-    flex-basis: 70vw;
+  .viewport {
+    --card-w: 58vw;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .frame,
+  .label,
+  .name,
+  .role,
+  .linkedin {
+    transition: none;
   }
 }

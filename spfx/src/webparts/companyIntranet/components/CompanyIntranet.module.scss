@@ -19,6 +19,8 @@
   --c-canvas: #fdf8f8;
   --c-shadow: rgba(69, 10, 10, 0.14);
 
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+
   --font-head: "Poppins", "Segoe UI", -apple-system, BlinkMacSystemFont, sans-serif;
   --font-body: "Open Sans", "Segoe UI", -apple-system, BlinkMacSystemFont, sans-serif;
 
@@ -2022,10 +2024,36 @@
 .heroStage {
   position: relative;
   z-index: 2;
+  display: grid;
+  grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr);
+  gap: clamp(14px, 1.2vw, 24px);
+  padding-top: 32px;
+}
+
+/* Entrance: each block rises in 60ms after the previous one (--i is set per block in the markup). */
+.heroItem {
+  animation: heroIn 360ms var(--ease-out) backwards;
+  animation-delay: calc(var(--i, 0) * 60ms);
+}
+
+@keyframes heroIn {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+}
+
+@keyframes heroFade {
+  from {
+    opacity: 0;
+  }
+}
+
+.heroTop {
   display: flex;
   flex-direction: column;
-  gap: 18px;
-  padding-top: 40px;
+  gap: 16px;
+  min-width: 0;
 }
 
 .heroWelcome {
@@ -2038,56 +2066,145 @@
   text-shadow: 0 2px 18px rgba(0, 0, 0, 0.45);
 }
 
-.heroPanel {
-  display: grid;
-  grid-template-columns: clamp(200px, 15vw, 340px) minmax(0, 1fr) clamp(310px, 22vw, 480px);
-  gap: clamp(18px, 1.3vw, 28px);
-  padding: clamp(16px, 1.1vw, 26px);
-  border-radius: 22px;
-  background: rgba(255, 255, 255, 0.16);
-  border: 1px solid rgba(255, 255, 255, 0.34);
-  -webkit-backdrop-filter: blur(16px) saturate(1.2);
-  backdrop-filter: blur(16px) saturate(1.2);
-  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.28);
-  /* taller, less letterbox-shaped panel: grows with the screen so it stays big on large monitors */
-  min-height: clamp(420px, 22vw, 500px);
-}
-
-.heroLinks {
+.heroMotivation {
   display: flex;
   flex-direction: column;
-  justify-content: space-between;
-  gap: 2px;
-  margin: 0;
-  padding: 4px;
-  list-style: none;
+  gap: 10px;
+  padding: clamp(16px, 1.4vw, 28px);
+  border-radius: 20px;
+  background: #ffffff;
+  color: var(--c-ink);
+  box-shadow: 0 18px 44px rgba(0, 0, 0, 0.26);
 }
 
-.heroLink {
+.heroKicker {
   display: flex;
   align-items: center;
-  gap: 12px;
-  min-height: clamp(40px, 2.6vw, 58px);
-  width: 100%;
-  padding: 0 8px;
-  border-radius: 10px;
-  color: #ffffff;
-  font-size: clamp(15px, calc(0.45vw + 9px), 21px);
-  font-weight: 600;
-  text-decoration: none;
-  text-shadow: 0 1px 8px rgba(0, 0, 0, 0.35);
-  transition: background-color 0.2s ease;
+  gap: 8px;
+  color: var(--c-red-strong);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
 
-  i {
-    width: 20px;
-    font-size: 16px;
-    text-align: center;
+.heroQuote {
+  margin: 0;
+  font-family: var(--font-head);
+  font-size: clamp(20px, 1.9vw, 38px);
+  font-weight: 700;
+  line-height: 1.25;
+  letter-spacing: -0.01em;
+}
+
+.heroDateLine {
+  color: var(--c-muted);
+  font-size: 13px;
+}
+
+/* glass cards share one look */
+.heroWho,
+.heroCricket,
+.heroQuick {
+  padding: clamp(14px, 1.1vw, 22px);
+  border-radius: 20px;
+  background: rgba(255, 255, 255, 0.14);
+  border: 1px solid rgba(255, 255, 255, 0.3);
+  -webkit-backdrop-filter: blur(16px) saturate(1.2);
+  backdrop-filter: blur(16px) saturate(1.2);
+  box-shadow: 0 18px 44px rgba(0, 0, 0, 0.22);
+}
+
+.heroWho {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+
+.heroKickerPlain {
+  color: rgba(255, 255, 255, 0.92);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+.heroWhoText {
+  margin: 0;
+  color: #ffffff;
+  font-size: clamp(15px, 1.2vw, 22px);
+  font-weight: 500;
+  line-height: 1.45;
+  text-shadow: 0 1px 8px rgba(0, 0, 0, 0.3);
+}
+
+.heroWhoStats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  margin-top: auto;
+}
+
+.heroWhoStat {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 12px 6px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.16);
+  border: 1px solid rgba(255, 255, 255, 0.26);
+  color: #ffffff;
+  text-align: center;
+
+  strong {
+    font-family: var(--font-head);
+    font-size: clamp(22px, 2vw, 38px);
+    font-variant-numeric: tabular-nums;
+    line-height: 1.1;
   }
 
-  &:hover {
-    color: #ffffff;
-    background: rgba(255, 255, 255, 0.2);
-    text-decoration: none;
+  span {
+    font-size: 12px;
+    opacity: 0.9;
+  }
+}
+
+.heroMedia {
+  display: grid;
+  grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr);
+  gap: clamp(14px, 1.2vw, 24px);
+  min-width: 0;
+}
+
+.heroQuick {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+
+.heroQuickHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.heroAddBtn {
+  padding: 4px 12px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.55);
+  background: rgba(255, 255, 255, 0.12);
+  color: #ffffff;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background-color 150ms ease, transform 150ms var(--ease-out);
+
+  &:active {
+    transform: scale(0.97);
   }
 
   &:focus-visible {
@@ -2096,18 +2213,179 @@
   }
 }
 
+@media (hover: hover) and (pointer: fine) {
+  .heroAddBtn:hover {
+    background: rgba(255, 255, 255, 0.28);
+  }
+}
+
+.heroAddForm {
+  display: flex;
+  gap: 8px;
+  animation: heroIn 220ms var(--ease-out) backwards;
+}
+
+.heroAddInput {
+  flex: 1 1 0;
+  min-width: 0;
+  box-sizing: border-box;
+  height: 36px;
+  padding: 0 10px;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.4);
+  background: rgba(255, 255, 255, 0.92);
+  color: var(--c-ink);
+  font-size: 13px;
+}
+
+.heroAddSave {
+  height: 36px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 10px;
+  background: #ffffff;
+  color: var(--c-red-strong);
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+
+  &:disabled {
+    opacity: 0.5;
+    cursor: default;
+  }
+}
+
+.heroMyLink {
+  position: relative;
+  min-width: 0;
+}
+
+.heroRemoveBtn {
+  position: absolute;
+  top: 50%;
+  right: 8px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: rgba(0, 0, 0, 0.35);
+  color: #ffffff;
+  font-size: 10px;
+  cursor: pointer;
+  opacity: 0;
+  transform: translateY(-50%);
+  transition: opacity 150ms ease;
+}
+
+/* Scrolls inside the card when there are more links than fit (about four rows). */
+.heroLinks {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin: 0;
+  padding: 0 4px 0 0;
+  max-height: clamp(210px, 16vw, 320px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  list-style: none;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255, 255, 255, 0.5) transparent;
+}
+
+.heroLink {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  box-sizing: border-box;
+  min-height: 48px;
+  width: 100%;
+  padding: 0 10px;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  background: rgba(255, 255, 255, 0.14);
+  color: #ffffff;
+  font-size: 14px;
+  font-weight: 600;
+  text-decoration: none;
+  transition: background-color 150ms ease, transform 150ms var(--ease-out);
+
+  i {
+    font-size: 16px;
+  }
+
+  &:active {
+    transform: scale(0.97);
+  }
+
+  &:focus-visible {
+    outline: 3px solid #ffffff;
+    outline-offset: 2px;
+  }
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .heroMyLink:hover .heroRemoveBtn,
+  .heroRemoveBtn:focus-visible {
+    opacity: 1;
+  }
+}
+
+@media (hover: none) {
+  .heroRemoveBtn {
+    opacity: 1;
+  }
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .heroLink:hover {
+    color: #ffffff;
+    background: rgba(255, 255, 255, 0.28);
+    text-decoration: none;
+  }
+}
+
 .heroLinkIcon {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  flex: 0 0 20px;
-  width: 20px;
-  height: 20px;
+  flex: 0 0 30px;
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  background: #ffffff;
+  color: var(--c-red-strong);
+  overflow: hidden;
 
   svg {
+    width: 16px;
+    height: 16px;
+    color: #ffffff;
+  }
+
+  img {
     width: 18px;
     height: 18px;
+    object-fit: contain;
   }
+}
+
+.heroLinkIconPlain {
+  background: #ffffff;
+
+  i {
+    color: var(--c-red-strong);
+  }
+}
+
+.heroLinkText {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 /* the Org Chart entry is a button but must look exactly like the other links */
@@ -2196,7 +2474,8 @@
 
 .heroVideo {
   position: relative;
-  min-height: clamp(320px, 20vw, 460px);
+  align-self: start;
+  aspect-ratio: 16 / 9;
   border-radius: 16px;
   overflow: hidden;
   background: var(--c-red-deep);
@@ -2256,12 +2535,18 @@
   background: rgba(255, 255, 255, 0.28);
   font-size: 24px;
   transform: translate(-50%, -50%);
-  transition: transform 0.2s ease, background-color 0.2s ease;
+  transition: transform 180ms var(--ease-out), background-color 180ms ease;
 }
 
-.heroVideoPoster:hover .heroPlay {
-  background: rgba(255, 255, 255, 0.42);
-  transform: translate(-50%, -50%) scale(1.08);
+@media (hover: hover) and (pointer: fine) {
+  .heroVideoPoster:hover .heroPlay {
+    background: rgba(255, 255, 255, 0.42);
+    transform: translate(-50%, -50%) scale(1.08);
+  }
+}
+
+.heroVideoPoster:active .heroPlay {
+  transform: translate(-50%, -50%) scale(0.94);
 }
 
 .heroVideoCaption {
@@ -2317,13 +2602,15 @@
   background: rgba(255, 255, 255, 0.2);
   color: #ffffff;
   text-decoration: none;
-  transition: background-color 0.2s ease, transform 0.2s ease;
+  transition: background-color 150ms ease, transform 180ms var(--ease-out);
 
-  &:hover {
-    color: #ffffff;
-    background: rgba(255, 255, 255, 0.32);
-    text-decoration: none;
-    transform: translateY(-2px);
+  @media (hover: hover) and (pointer: fine) {
+    &:hover {
+      color: #ffffff;
+      background: rgba(255, 255, 255, 0.32);
+      text-decoration: none;
+      transform: translateY(-2px);
+    }
   }
 
   &:focus-visible {
@@ -2397,23 +2684,225 @@
   font-size: 13px;
 }
 
-.heroEventsMore {
+/* ---- Cricket poll ---- */
+.heroCricket {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  overflow: hidden;
+  color: #ffffff;
+}
+
+.cricketBody {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 10px;
+}
+
+/* "Coming soon": the card stays in place, blurred and not clickable, with a label on top */
+.cricketBlurred {
+  filter: blur(6px);
+  opacity: 0.75;
+  pointer-events: none;
+  user-select: none;
+}
+
+.cricketSoon {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
   display: flex;
   align-items: center;
   justify-content: center;
-  align-self: center;
-  width: 34px;
-  height: 34px;
-  border-radius: 50%;
-  border: 1px solid rgba(255, 255, 255, 0.5);
-  background: rgba(255, 255, 255, 0.3);
-  color: #ffffff;
-  text-decoration: none;
+  animation: heroFade 360ms var(--ease-out) backwards;
+  animation-delay: 300ms;
+}
 
-  &:hover {
-    color: #ffffff;
-    background: rgba(255, 255, 255, 0.45);
-    text-decoration: none;
+.cricketSoonPill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 20px;
+  border-radius: 999px;
+  background: #ffffff;
+  color: var(--c-red-strong);
+  font-family: var(--font-head);
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.28);
+}
+
+.cricketHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.cricketTitle {
+  min-width: 0;
+  overflow: hidden;
+  font-family: var(--font-head);
+  font-size: 15px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cricketLive {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: var(--c-red-strong);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.cricketLiveDot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #ffffff;
+  animation: cricketPulse 1.6s ease-in-out infinite;
+}
+
+@keyframes cricketPulse {
+  50% {
+    opacity: 0.3;
+  }
+}
+
+.cricketAsk {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.cricketMatch {
+  font-size: 12px;
+  opacity: 0.9;
+}
+
+.cricketTeams {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: 8px;
+  margin: 4px 0;
+}
+
+.cricketTeam {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.cricketBadge {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  width: clamp(48px, 3.4vw, 64px);
+  height: clamp(48px, 3.4vw, 64px);
+  border-radius: 50%;
+  font-family: var(--font-head);
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.cricketBadgeA {
+  background: #ffffff;
+  color: var(--c-red-strong);
+}
+
+.cricketBadgeB {
+  border: 2px solid #ffffff;
+  color: #ffffff;
+}
+
+.cricketTeamName {
+  max-width: 100%;
+  overflow: hidden;
+  font-size: 13px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cricketVs {
+  font-family: var(--font-head);
+  font-size: 14px;
+  font-weight: 700;
+  opacity: 0.85;
+}
+
+.cricketBar {
+  height: 8px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.28);
+}
+
+/* scaleX (not width) so the bar animates on the compositor */
+.cricketBarFill {
+  display: block;
+  width: 100%;
+  height: 100%;
+  background: #ffffff;
+  transform-origin: left center;
+  transition: transform 400ms var(--ease-out);
+}
+
+.cricketPercents {
+  display: flex;
+  justify-content: space-between;
+  font-size: 12px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+
+  span:nth-child(2) {
+    font-weight: 500;
+    opacity: 0.85;
+  }
+}
+
+.cricketVotes {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: auto;
+}
+
+.cricketVoteBtn {
+  box-sizing: border-box;
+  height: 38px;
+  padding: 0 8px;
+  overflow: hidden;
+  border-radius: 10px;
+  border: 1px solid #ffffff;
+  font-size: 13px;
+  font-weight: 700;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 150ms ease, opacity 150ms ease, transform 150ms var(--ease-out);
+
+  &:active:not(:disabled) {
+    transform: scale(0.97);
+  }
+
+  &:disabled {
+    opacity: 0.5;
+    cursor: default;
   }
 
   &:focus-visible {
@@ -2422,29 +2911,42 @@
   }
 }
 
+.cricketVoteA {
+  background: #ffffff;
+  color: var(--c-red-strong);
+}
+
+.cricketVoteB {
+  background: transparent;
+  color: #ffffff;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .cricketVoteA:hover:not(:disabled) {
+    background: rgba(255, 255, 255, 0.85);
+  }
+
+  .cricketVoteB:hover:not(:disabled) {
+    background: rgba(255, 255, 255, 0.2);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cricketLiveDot {
+    animation: none;
+  }
+
+  .cricketVoteBtn:active:not(:disabled) {
+    transform: none;
+  }
+}
+
+
 @media (max-width: 1100px) {
-  .heroPanel {
+  .heroStage {
     grid-template-columns: 1fr;
-    min-height: 0;
   }
 
-  .heroLinks {
-    flex-direction: row;
-    flex-wrap: wrap;
-    gap: 6px;
-  }
-
-  .heroLink {
-    background: rgba(255, 255, 255, 0.14);
-  }
-
-  .heroVideo {
-    min-height: 280px;
-  }
-
-  .heroEventCard {
-    flex: none;
-  }
 }
 
 @media (max-width: 940px) {
@@ -2459,16 +2961,25 @@
     padding-top: 22px;
   }
 
-  .heroVideo {
-    min-height: 210px;
+  .heroMedia {
+    grid-template-columns: minmax(0, 1fr);
   }
 
-  .heroPanel {
-    padding: 12px;
+
+  .heroLinks {
+    grid-template-columns: 1fr;
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .heroItem {
+    animation-name: heroFade;
+  }
+
+  .heroLink:active {
+    transform: none;
+  }
+
   .heroSlide,
   .heroSlideActive {
     transform: none;

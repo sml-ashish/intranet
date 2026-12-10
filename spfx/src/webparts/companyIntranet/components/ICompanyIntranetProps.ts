@@ -16,6 +16,18 @@ export interface ICompanyIntranetProps {
   videoSubtitle: string;
   heroImagesListTitle: string;
   heroLinks: IQuickLink[];
+  /** One quote per line; the hero shows a different one each day. */
+  motivationQuotes: string;
+  whoWeAreText: string;
+  whoStats: Array<{ value: string; label: string }>;
+  cricket: {
+    tournament: string;
+    matchInfo: string;
+    teamA: string;
+    teamB: string;
+    votesA: number;
+    votesB: number;
+  };
   statsListTitle: string;
   featuredAppsListTitle: string;
   departmentsListTitle: string;
@@ -23,6 +35,7 @@ export interface ICompanyIntranetProps {
   leadersListTitle: string;
   celebrationsListTitle: string;
   recognitionListTitle: string;
+  policiesListTitle: string;
   ctaHeading: string;
   ctaText: string;
   ctaButtonText: string;

@@ -37,6 +37,15 @@ const props: ICompanyIntranetProps = {
   quickLinksJson: '',
   youtubeUrl: params.get('video') || '',
   youtubeTitle: 'SML Cosmos — year in space',
+  motivationQuotes: '',
+  whoWeAreText: '',
+  whoStats: [
+    { value: '250+', label: 'Cranes' },
+    { value: '14', label: 'Live sites' },
+    { value: '38', label: 'Years' }
+  ],
+  cricket: { tournament: 'Tournament', matchInfo: 'Match 12 · Today, 7:30 PM · Venue', teamA: 'Team A', teamB: 'Team B', votesA: 620, votesB: 380 },
+  policiesListTitle: 'HR Policies',
   statsListTitle: 'Company Stats',
   featuredAppsListTitle: 'Featured Apps',
   departmentsListTitle: 'Departments',

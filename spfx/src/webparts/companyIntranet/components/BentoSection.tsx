@@ -10,6 +10,8 @@ const MS_PER_DAY = 86400000;
 const LOOK_AHEAD_DAYS = 30;
 const NEW_JOINER_DAYS = 90;
 const MAX_SLIDES = 10;
+const POLICY_ROWS = 4;
+const POLICY_FRESH_DAYS = 30;
 
 type IRow = Record<string, unknown>;
 type Accent = 'red' | 'green' | 'gold';
@@ -37,7 +39,19 @@ interface IDocItem {
   modified?: string;
 }
 
+interface IPolicyItem {
+  key: string;
+  name: string;
+  url: string;
+  ext: string;
+  /** "new" = added in the last 30 days, "updated" = edited in the last 30 days. */
+  status: 'new' | 'updated' | '';
+}
+
 interface IBentoData {
+  policies: IPolicyItem[];
+  policiesCount: number;
+  policiesViewAll?: string;
   celebrations: ISlide[];
   joiners: ISlide[];
   recognition: ISlide[];
@@ -49,6 +63,8 @@ interface IBentoSectionProps {
   context: ICompanyIntranetProps['context'];
   celebrationsListTitle: string;
   recognitionListTitle: string;
+  /** Document library holding the HR policy files. Default: HR Policies */
+  policiesListTitle?: string;
   /** Document library shown in the small Documents card. Default: Documents */
   documentsListTitle?: string;
   isPreview: boolean;
@@ -170,7 +186,17 @@ function demoData(today: Date): IBentoData {
       { key: 'd3', name: 'Holiday Calendar', url: '#', ext: 'xlsx', modified: shortDate(day(-8)) },
       { key: 'd4', name: 'Town Hall Deck', url: '#', ext: 'pptx', modified: shortDate(day(-12)) }
     ],
-    docsViewAll: '#'
+    docsViewAll: '#',
+    policies: [
+      { key: 'p1', name: 'Hybrid Working Policy', url: '#', ext: 'pdf', status: 'new' },
+      { key: 'p2', name: 'Travel & Expense Policy', url: '#', ext: 'pdf', status: 'updated' },
+      { key: 'p3', name: 'Leave & Attendance Policy', url: '#', ext: 'pdf', status: '' },
+      { key: 'p4', name: 'Code of Conduct', url: '#', ext: 'pdf', status: '' },
+      { key: 'p5', name: 'POSH Policy', url: '#', ext: 'pdf', status: '' },
+      { key: 'p6', name: 'Grievance Redressal Policy', url: '#', ext: 'docx', status: '' }
+    ],
+    policiesCount: 12,
+    policiesViewAll: '#'
   };
 }
 
@@ -375,14 +401,96 @@ function DocsTile({ className, docs, viewAll }: { className: string; docs: IDocI
   );
 }
 
-export function BentoSection({ context, celebrationsListTitle, recognitionListTitle, documentsListTitle, isPreview }: IBentoSectionProps): React.ReactElement {
+/** Rows reserve their height up front (see .policyRow), so loading, empty and filled states are all the same size. */
+function PoliciesTile({ className, policies, count, viewAll, loading }: {
+  className: string;
+  policies: IPolicyItem[];
+  count: number;
+  viewAll?: string;
+  loading: boolean;
+}): React.ReactElement {
+  return (
+    <article className={`${styles.policies} ${className}`} aria-label="HR policies" aria-busy={loading}>
+      <div className={styles.policiesHead}>
+        <h3 className={styles.policiesTitle}>HR policies</h3>
+        {!loading && viewAll && policies.length > 0 && (
+          <a className={styles.policiesAll} href={viewAll} target="_blank" rel="noopener noreferrer">
+            <span className={styles.policiesCount}>{count}</span> documents
+            <Icon iconName="ChevronRight" />
+          </a>
+        )}
+      </div>
+
+      <ul className={styles.policyList}>
+        {loading && [0, 1, 2, 3].map((i: number): React.ReactElement => (
+          <li key={i} className={styles.policyRow} aria-hidden="true">
+            <span className={styles.policyBone} style={{ width: `${48 + ((i * 17) % 30)}%` }} />
+          </li>
+        ))}
+
+        {!loading && policies.length === 0 && (
+          <li className={styles.policyEmpty}>No HR policies published yet.</li>
+        )}
+
+        {!loading && policies.map((p: IPolicyItem, i: number): React.ReactElement => (
+          <li key={p.key} className={styles.policyItem} style={{ '--i': i } as React.CSSProperties}>
+            <a className={styles.policyRow} href={p.url} target="_blank" rel="noopener noreferrer">
+              <span className={styles.policyName}>{p.name}</span>
+              {p.status === 'new' && <span className={`${styles.policyPill} ${styles.policyPillNew}`}>New</span>}
+              {p.status === 'updated' && <span className={`${styles.policyPill} ${styles.policyPillUpdated}`}>Updated</span>}
+              {p.status === '' && <span className={styles.policyExt}>{(p.ext || 'file').toUpperCase()}</span>}
+            </a>
+          </li>
+        ))}
+      </ul>
+    </article>
+  );
+}
+
+export function BentoSection({ context, celebrationsListTitle, recognitionListTitle, policiesListTitle, documentsListTitle, isPreview }: IBentoSectionProps): React.ReactElement {
   const [data, setData] = React.useState<IBentoData | undefined>(undefined);
+
+  // One shared frame for both poster tiles, taken from the posters' own proportions (median of all of them),
+  // so the two tiles are always the same height and the posters fill them instead of sitting in blurred side bars.
+  const [ratio, setRatio] = React.useState<number | undefined>(undefined);
+  const posterKey: string = data
+    ? [...data.celebrations, ...data.joiners, ...data.recognition]
+      .filter((s: ISlide): boolean => !!s.poster && !!s.photoUrl)
+      .map((s: ISlide): string => s.photoUrl || '')
+      .join('|')
+    : '';
+  React.useEffect((): (() => void) => {
+    let off = false;
+    const urls: string[] = posterKey ? posterKey.split('|') : [];
+    const found: number[] = [];
+    let pending: number = urls.length;
+    const done = (): void => {
+      pending -= 1;
+      if (pending === 0 && !off && found.length > 0) {
+        found.sort((a: number, b: number): number => a - b);
+        setRatio(Math.min(1, Math.max(0.6, found[Math.floor(found.length / 2)])));
+      }
+    };
+    urls.forEach((url: string): void => {
+      const img: HTMLImageElement = new Image();
+      img.onload = (): void => {
+        if (img.naturalWidth > 0 && img.naturalHeight > 0) {
+          found.push(img.naturalWidth / img.naturalHeight);
+        }
+        done();
+      };
+      img.onerror = done;
+      img.src = url;
+    });
+    return (): void => { off = true; };
+  }, [posterKey]);
+
 
   React.useEffect((): (() => void) => {
     let cancelled = false;
     const now: Date = new Date();
     const today: Date = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-    const empty: IBentoData = { celebrations: [], joiners: [], recognition: [], docs: [] };
+    const empty: IBentoData = { celebrations: [], joiners: [], recognition: [], docs: [], policies: [], policiesCount: 0 };
 
     if (isPreview) {
       setData(demoData(today));
@@ -570,7 +678,54 @@ export function BentoSection({ context, celebrationsListTitle, recognitionListTi
       return attempt(0);
     };
 
-    Promise.all([loadPeople(), loadRecognition(), loadDocs()])
+    const loadPolicies = (): Promise<Partial<IBentoData>> => {
+      const title: string = policiesListTitle || 'HR Policies';
+      const enc: string = encodeURIComponent(title.replace(/'/g, "''"));
+      const origin: string = context.pageContext.web.absoluteUrl.replace(/^(https?:\/\/[^/]+).*$/i, '$1');
+      const fresh: number = POLICY_FRESH_DAYS * MS_PER_DAY;
+      return Promise.all([
+        getRows(
+          context,
+          title,
+          `?$select=Id,FileLeafRef,FileRef,Created,Modified,File_x0020_Type&$filter=FSObjType eq 0&$orderby=Modified desc&$top=${POLICY_ROWS}`
+        ),
+        getJson<{ ItemCount?: number; RootFolder?: { ServerRelativeUrl?: string } }>(
+          context,
+          `/_api/web/lists/getbytitle('${enc}')?$select=ItemCount,RootFolder/ServerRelativeUrl&$expand=RootFolder`
+        ).catch((): { ItemCount?: number; RootFolder?: { ServerRelativeUrl?: string } } => ({}))
+      ])
+        .then((res: [IRow[], { ItemCount?: number; RootFolder?: { ServerRelativeUrl?: string } }]): Partial<IBentoData> => {
+          const nowMs: number = Date.now();
+          const policies: IPolicyItem[] = res[0].map((row: IRow): IPolicyItem => {
+            const file: string = asString(row.FileLeafRef);
+            const ext: string = (asString(row.File_x0020_Type) || extOf(file)).toLowerCase();
+            const office: boolean = ['doc', 'docx', 'xls', 'xlsx', 'ppt', 'pptx'].indexOf(ext) !== -1;
+            const dot: number = file.lastIndexOf('.');
+            const created: number = Date.parse(asString(row.Created));
+            const modified: number = Date.parse(asString(row.Modified));
+            const status: IPolicyItem['status'] =
+              !isNaN(created) && nowMs - created <= fresh ? 'new'
+                : !isNaN(modified) && nowMs - modified <= fresh ? 'updated'
+                  : '';
+            return {
+              key: `p${String(row.Id || file)}`,
+              name: dot > 0 ? file.substring(0, dot) : file,
+              url: `${origin}${asString(row.FileRef)}${office ? '?web=1' : ''}`,
+              ext,
+              status
+            };
+          });
+          const root: string | undefined = res[1].RootFolder ? res[1].RootFolder.ServerRelativeUrl : undefined;
+          return {
+            policies,
+            policiesCount: Math.max(res[1].ItemCount || 0, policies.length),
+            policiesViewAll: root ? `${origin}${root}` : undefined
+          };
+        })
+        .catch((): Partial<IBentoData> => ({}));
+    };
+
+    Promise.all([loadPeople(), loadRecognition(), loadDocs(), loadPolicies()])
       .then((parts: Array<Partial<IBentoData>>): void => {
         if (!cancelled) {
           setData({
@@ -578,7 +733,10 @@ export function BentoSection({ context, celebrationsListTitle, recognitionListTi
             joiners: parts[0].joiners || empty.joiners,
             recognition: parts[1].recognition || empty.recognition,
             docs: parts[2].docs || empty.docs,
-            docsViewAll: parts[2].docsViewAll
+            docsViewAll: parts[2].docsViewAll,
+            policies: parts[3].policies || empty.policies,
+            policiesCount: parts[3].policiesCount || 0,
+            policiesViewAll: parts[3].policiesViewAll
           });
         }
       })
@@ -589,11 +747,7 @@ export function BentoSection({ context, celebrationsListTitle, recognitionListTi
       });
 
     return (): void => { cancelled = true; };
-  }, [context, celebrationsListTitle, recognitionListTitle, documentsListTitle, isPreview]);
-
-  if (!data) {
-    return <></>;
-  }
+  }, [context, celebrationsListTitle, recognitionListTitle, policiesListTitle, documentsListTitle, isPreview]);
 
   return (
     <section className={`${shared.section} ${shared.revealed}`} id="highlights" data-reveal="1">
@@ -602,24 +756,60 @@ export function BentoSection({ context, celebrationsListTitle, recognitionListTi
         <span className={shared.sectionHint}>Birthdays, new joiners and well-deserved shout-outs</span>
       </div>
 
-      <div className={styles.grid}>
-        <LoopTile
-          className={styles.cel}
+      <div
+        className={styles.grid}
+        style={ratio ? ({ '--poster-ratio': String(ratio) } as React.CSSProperties) : undefined}
+        aria-busy={!data}
+      >
+        {!data && (
+          <>
+            <div className={`${styles.tile} ${styles.tileLoading} ${styles.cel}`} aria-hidden="true" />
+            <div className={`${styles.tile} ${styles.tileLoading} ${styles.rec}`} aria-hidden="true" />
+            <div className={`${styles.tile} ${styles.tileLoading} ${styles.docs}`} aria-hidden="true">
+              {/* invisible rows: same grid as the loaded list, so the tile is the same height at every width */}
+              <ul className={styles.docList}>
+                {[0, 1, 2, 3].map((i: number): React.ReactElement => (
+                  <li key={i} className={styles.docGhost}>
+                    <span className={styles.docRow}>
+                      <span className={styles.docBadge} />
+                      <span className={styles.docText}>
+                        <span className={styles.docName}>&nbsp;</span>
+                        <span className={styles.docMeta}>&nbsp;</span>
+                      </span>
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+            <PoliciesTile className={styles.hr} policies={[]} count={0} loading />
+          </>
+        )}
+        {data && <LoopTile
+          className={`${styles.cel} ${styles.bentoIn}`}
           icon="Cake"
           label="Celebrations & new joiners"
-          slides={[...data.celebrations, ...data.joiners]}
+          slides={data ? [...data.celebrations, ...data.joiners] : []}
           emptyText={`No birthdays, work anniversaries or new joiners right now.`}
           intervalMs={5500}
-        />
-        <LoopTile
-          className={styles.rec}
+        />}
+        {data && <LoopTile
+          className={`${styles.rec} ${styles.bentoIn}`}
           icon="Ribbon"
           label="Recognition"
           slides={data.recognition}
           emptyText="No recognitions to show yet."
           intervalMs={6000}
-        />
-        <DocsTile className={styles.docs} docs={data.docs} viewAll={data.docsViewAll} />
+        />}
+        {data && <DocsTile className={`${styles.docs} ${styles.bentoIn}`} docs={data.docs} viewAll={data.docsViewAll} />}
+        {data && (
+          <PoliciesTile
+            className={`${styles.hr} ${styles.bentoIn}`}
+            policies={data.policies}
+            count={data.policiesCount}
+            viewAll={data.policiesViewAll}
+            loading={false}
+          />
+        )}
       </div>
     </section>
   );
